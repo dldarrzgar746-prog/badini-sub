@@ -1,0 +1,1336 @@
+<!doctype html>
+<!--
+=====================================================================
+ NOTE FOR GEMINI (please read first)
+=====================================================================
+This ONE file is a complete, tested app: "Badini Subs".
+It shows any YouTube video with Kurdish BADINI subtitles (Duhok / Amedi dialect).
+The owner speaks only Kurdish Badini - please answer him in Badini.
+
+How it works (no server needed, everything runs on the phone):
+ - User pastes a YouTube link (or shares it from the YouTube app, or searches if a YouTube key is set).
+ - Gemini API listens to the video (YouTube URL sent directly as fileData + videoMetadata offsets,
+   5-minute windows in parallel) and writes the original transcript with timings.
+ - Gemini translates every line into Badini (Claude / ChatGPT are automatic backups if their keys are set).
+ - Subtitles appear over the YouTube player in sync, while the rest is still being translated.
+ - Settings: subtitle font, size, color, background, outline, position, bold, dual language, speaker name.
+ - API keys are NOT inside the code. On first launch the app asks for the Gemini key once and
+   saves it on the device (localStorage). Never hard-code keys.
+
+What the owner wants from you:
+ 1. Turn this file into an Android app (APK) WITHOUT changing the design (transparent blue,
+    motion graphics, right-to-left Kurdish UI). Suggested: Capacitor with this file as www/index.html,
+    or a WebView app. The WebView must allow JavaScript, localStorage (DOM storage), fullscreen,
+    and the YouTube iframe (serve the page from https://localhost via Capacitor, not file://, otherwise
+    YouTube may refuse to play). Add an intent-filter for ACTION_SEND text/plain so YouTube links can be
+    shared into the app (pass the shared text as ?text=... to the page).
+ 2. Keep the JSON formats and prompts as they are. If the owner says some words are Sorani or wrong,
+    improve the Badini rules/examples in BADINI_STYLE (inside the script).
+ 3. If Google renames the Gemini model, the owner can change it in Settings > "Gemini model".
+=====================================================================
+-->
+
+<html lang="ku" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#061a3a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Badini Subs">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>ژێرنڤیسا بادینی</title>
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj4KICA8ZGVmcz4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iYmciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMwZDNhOGEiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwMjBiMWYiLz48L2xpbmVhckdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJmZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzdmZDRmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzJmNmJmZiIvPjwvbGluZWFyR3JhZGllbnQ+CiAgPC9kZWZzPgogIDxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iMTEyIiBmaWxsPSJ1cmwoI2JnKSIvPgogIDxyZWN0IHg9Ijc2IiB5PSIxMTAiIHdpZHRoPSIzNjAiIGhlaWdodD0iMjUwIiByeD0iNjAiIGZpbGw9Im5vbmUiIHN0cm9rZT0idXJsKCNmZykiIHN0cm9rZS13aWR0aD0iMjYiLz4KICA8cGF0aCBkPSJNMjIwIDE3NSBMMzIwIDIzNSBMMjIwIDI5NSBaIiBmaWxsPSJ1cmwoI2ZnKSIvPgogIDxyZWN0IHg9IjEzNiIgeT0iMzkyIiB3aWR0aD0iMjQwIiBoZWlnaHQ9IjI2IiByeD0iMTMiIGZpbGw9IiM3ZmQ0ZmYiLz4KPC9zdmc+Cg==" type="image/svg+xml">
+<link rel="apple-touch-icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj4KICA8ZGVmcz4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iYmciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMwZDNhOGEiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwMjBiMWYiLz48L2xpbmVhckdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJmZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzdmZDRmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzJmNmJmZiIvPjwvbGluZWFyR3JhZGllbnQ+CiAgPC9kZWZzPgogIDxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iMTEyIiBmaWxsPSJ1cmwoI2JnKSIvPgogIDxyZWN0IHg9Ijc2IiB5PSIxMTAiIHdpZHRoPSIzNjAiIGhlaWdodD0iMjUwIiByeD0iNjAiIGZpbGw9Im5vbmUiIHN0cm9rZT0idXJsKCNmZykiIHN0cm9rZS13aWR0aD0iMjYiLz4KICA8cGF0aCBkPSJNMjIwIDE3NSBMMzIwIDIzNSBMMjIwIDI5NSBaIiBmaWxsPSJ1cmwoI2ZnKSIvPgogIDxyZWN0IHg9IjEzNiIgeT0iMzkyIiB3aWR0aD0iMjQwIiBoZWlnaHQ9IjI2IiByeD0iMTMiIGZpbGw9IiM3ZmQ0ZmYiLz4KPC9zdmc+Cg==">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;600;800&family=Noto+Kufi+Arabic:wght@400;700&family=Noto+Naskh+Arabic:wght@400;700&family=Noto+Sans+Arabic:wght@400;700&family=Lateef:wght@400;700&family=Cairo:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Badini Subs — transparent blue, motion-graphics style */
+:root{
+  --bg-0:#020b1f; --bg-1:#061a3a; --blue:#2f8bff; --cyan:#7fd4ff; --deep:#1442b8;
+  --glass:rgba(70,150,255,.10); --glass-2:rgba(120,190,255,.16); --stroke:rgba(150,210,255,.22);
+  --text:#eaf4ff; --muted:#9fbfe6; --danger:#ff6b8a; --ok:#5df2c0;
+  --radius:20px; --ease:cubic-bezier(.2,.8,.2,1);
+  /* subtitle style (changed from Settings) */
+  --sub-font:'Vazirmatn'; --sub-size:28px; --sub-color:#ffffff; --sub-bg:rgba(4,20,50,.55);
+  --sub-outline:2px; --sub-pos:8%; --sub-weight:700;
+  --ui-font:'Vazirmatn','Noto Kufi Arabic',system-ui,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:var(--bg-0);color:var(--text);font-family:var(--ui-font)}
+body{padding-bottom:calc(84px + env(safe-area-inset-bottom));overflow-x:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+.hidden{display:none!important}
+
+/* ---------- animated background ---------- */
+.bg{position:fixed;inset:0;z-index:-1;overflow:hidden;
+  background:radial-gradient(1200px 700px at 80% -10%,#0d3a8a 0%,transparent 60%),
+             radial-gradient(900px 600px at -10% 110%,#0a2f73 0%,transparent 60%),
+             linear-gradient(180deg,var(--bg-1),var(--bg-0))}
+.blob{position:absolute;border-radius:50%;filter:blur(60px);opacity:.55;mix-blend-mode:screen;animation:float 18s var(--ease) infinite alternate}
+.b1{width:46vmax;height:46vmax;background:#1f6bff;top:-12vmax;right:-10vmax}
+.b2{width:34vmax;height:34vmax;background:#22c4ff;bottom:-10vmax;left:-8vmax;animation-duration:22s}
+.b3{width:24vmax;height:24vmax;background:#6a5cff;top:40%;left:45%;animation-duration:26s;opacity:.35}
+@keyframes float{0%{transform:translate(0,0) scale(1)}50%{transform:translate(-6vmax,4vmax) scale(1.12)}100%{transform:translate(4vmax,-3vmax) scale(.95)}}
+.grid{position:absolute;inset:-50%;background-image:linear-gradient(rgba(127,212,255,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(127,212,255,.06) 1px,transparent 1px);
+  background-size:48px 48px;transform:perspective(600px) rotateX(60deg);animation:gridmove 12s linear infinite;mask-image:linear-gradient(transparent,#000 60%)}
+@keyframes gridmove{to{background-position:0 48px}}
+#particles{position:absolute;inset:0;width:100%;height:100%}
+body.no-motion .blob,body.no-motion .grid{animation:none}
+body.no-motion #particles{display:none}
+
+/* ---------- glass ---------- */
+.glass{background:linear-gradient(135deg,var(--glass-2),var(--glass));border:1px solid var(--stroke);
+  backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%);
+  border-radius:var(--radius);box-shadow:0 10px 40px rgba(0,20,80,.35),inset 0 1px 0 rgba(255,255,255,.08)}
+
+/* ---------- top bar ---------- */
+.topbar{position:sticky;top:0;z-index:20;margin:10px 12px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding-top:calc(10px + env(safe-area-inset-top))}
+.brand{display:flex;align-items:center;gap:10px}
+.brand h1{margin:0;font-size:1.1rem;font-weight:800;background:linear-gradient(90deg,#fff,var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand small{color:var(--muted);font-size:.72rem}
+.logo{width:40px;height:40px;filter:drop-shadow(0 0 10px rgba(80,170,255,.7))}
+.logo-play{transform-origin:34px 30px;animation:pulse 2.4s var(--ease) infinite}
+.logo-line{animation:typing 2.4s steps(12) infinite}
+@keyframes pulse{50%{transform:scale(1.15)}}
+@keyframes typing{0%{width:0}60%,100%{width:36px}}
+.engines{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.engines span{font-size:.65rem;padding:3px 7px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid var(--stroke);color:var(--muted)}
+.engines span.on{color:var(--ok);border-color:rgba(93,242,192,.4);box-shadow:0 0 10px rgba(93,242,192,.25)}
+
+main{max-width:1100px;margin:0 auto;padding:0 12px}
+.view{display:none}
+.view.active{display:block;animation:viewIn .5s var(--ease)}
+@keyframes viewIn{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+.reveal{animation:viewIn .7s var(--ease) both}
+
+/* ---------- home ---------- */
+.hero{padding:22px 16px;margin-top:6px;text-align:center;position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(127,212,255,.12) 50%,transparent 70%);
+  transform:translateX(-100%);animation:shine 5s infinite}
+@keyframes shine{60%,100%{transform:translateX(100%)}}
+.hero h2{margin:0 0 14px;font-size:1.25rem}
+.hint{color:var(--muted);margin:14px 0 8px;font-size:.9rem}
+.linkbox{display:flex;gap:8px;position:relative;z-index:1}
+.linkbox input{flex:1;min-width:0;padding:14px 16px;border-radius:14px;border:1px solid var(--stroke);background:rgba(2,15,40,.55);outline:none;transition:.25s}
+.linkbox input:focus{border-color:var(--cyan);box-shadow:0 0 0 4px rgba(127,212,255,.15)}
+
+.btn{border:1px solid var(--stroke);background:rgba(120,190,255,.12);padding:12px 16px;border-radius:14px;cursor:pointer;white-space:nowrap;transition:transform .2s var(--ease),background .2s,box-shadow .2s}
+.btn:hover{background:rgba(120,190,255,.22)} .btn:active{transform:scale(.96)}
+.btn.primary{background:linear-gradient(135deg,var(--blue),var(--deep));border-color:transparent;font-weight:700}
+.btn.ghost{background:transparent}
+.glow{box-shadow:0 0 0 0 rgba(47,139,255,.6);animation:glow 2.6s infinite}
+@keyframes glow{70%{box-shadow:0 0 0 14px rgba(47,139,255,0)}100%{box-shadow:0 0 0 0 rgba(47,139,255,0)}}
+.icon-btn{border:1px solid var(--stroke);background:rgba(120,190,255,.1);border-radius:12px;width:48px;cursor:pointer}
+.icon-btn.small{width:38px;height:38px}
+
+.section-title{margin:22px 4px 10px;font-size:1.05rem;color:var(--cyan)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-top:12px}
+.card{overflow:hidden;cursor:pointer;transition:transform .3s var(--ease),box-shadow .3s;animation:viewIn .5s var(--ease) both}
+.card:hover{transform:translateY(-4px);box-shadow:0 16px 40px rgba(20,90,255,.35)}
+.card img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
+.card .meta{padding:10px 12px}
+.card .meta b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:.9rem;line-height:1.5}
+.card .meta small{color:var(--muted)}
+.badge{display:inline-block;font-size:.7rem;padding:2px 8px;border-radius:99px;background:rgba(93,242,192,.15);color:var(--ok);margin-top:4px}
+.empty{color:var(--muted);text-align:center;padding:20px}
+
+/* ---------- player ---------- */
+.player-wrap{padding:10px;margin-top:6px}
+.stage{position:relative;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#000}
+.stage iframe,#ytPlayer{position:absolute;inset:0;width:100%;height:100%}
+.stage:fullscreen{border-radius:0;aspect-ratio:auto;width:100vw;height:100vh}
+.stage-controls{position:absolute;top:8px;left:8px;z-index:6;opacity:.75}
+.stage-controls .icon-btn{background:rgba(0,0,0,.45);color:#fff}
+
+.sub-overlay{position:absolute;left:4%;right:4%;bottom:var(--sub-pos);z-index:5;pointer-events:none;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px}
+.sub-overlay.static{position:relative;left:auto;right:auto;bottom:auto}
+.sub-ku,.sub-orig{display:inline-block;max-width:100%;padding:.15em .55em;border-radius:.35em;background:var(--sub-bg);
+  font-family:var(--sub-font),var(--ui-font);color:var(--sub-color);font-weight:var(--sub-weight);line-height:1.55;
+  text-shadow:0 0 var(--sub-outline) #000,0 0 var(--sub-outline) #000,0 0 calc(var(--sub-outline)*2) #000;
+  transition:opacity .18s;white-space:pre-line}
+.sub-ku{font-size:var(--sub-size);direction:rtl}
+.sub-orig{font-size:calc(var(--sub-size)*.62);opacity:.85;direction:auto}
+.sub-ku:empty,.sub-orig:empty{opacity:0;padding:0}
+.sub-ku .spk{color:var(--cyan);font-size:.7em;margin-inline-end:.3em}
+.stage:fullscreen .sub-ku{font-size:calc(var(--sub-size)*1.5)}
+.stage:fullscreen .sub-orig{font-size:calc(var(--sub-size)*.9)}
+.sub-ku.pop{animation:subpop .25s var(--ease)}
+@keyframes subpop{from{transform:translateY(6px);opacity:.3}to{transform:none;opacity:1}}
+
+.job-status{display:flex;align-items:center;gap:14px;padding:12px 6px 4px}
+.ring{position:relative;width:62px;height:62px;flex:none}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:3.2}
+.ring .track{stroke:rgba(255,255,255,.1)}
+.ring .bar{stroke:url(#lg);stroke:var(--cyan);stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .6s var(--ease);filter:drop-shadow(0 0 6px var(--cyan))}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:.8rem}
+.status-text{display:flex;flex-direction:column;gap:3px;min-width:0}
+.status-text strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status-text span{color:var(--muted);font-size:.85rem}
+.wave{display:flex;gap:3px;height:16px;align-items:flex-end}
+.wave i{width:4px;background:var(--cyan);border-radius:2px;animation:wave 1s ease-in-out infinite}
+.wave i:nth-child(2){animation-delay:.1s}.wave i:nth-child(3){animation-delay:.2s}.wave i:nth-child(4){animation-delay:.3s}
+.wave i:nth-child(5){animation-delay:.4s}.wave i:nth-child(6){animation-delay:.5s}.wave i:nth-child(7){animation-delay:.6s}
+@keyframes wave{0%,100%{height:3px}50%{height:16px}}
+.job-status.done .wave{display:none}
+.job-status.error span{color:var(--danger)}
+
+.toolbar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 4px 2px}
+.chip{border:1px solid var(--stroke);background:rgba(120,190,255,.1);padding:7px 11px;border-radius:99px;font-size:.82rem;cursor:pointer;text-decoration:none;color:var(--text)}
+.chip.num{direction:ltr;unicode-bidi:isolate}
+.chip.ghost{background:transparent;cursor:default}
+.chip.danger{color:var(--danger)}
+.chip.on{background:linear-gradient(135deg,var(--blue),var(--deep));border-color:transparent}
+select.chip{appearance:none;padding-inline:12px}
+select option{background:#061a3a}
+
+.transcript{margin-top:12px;padding:12px}
+.transcript-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.transcript-head h3{margin:0;font-size:1rem}
+.transcript-head input{flex:1;min-width:140px;padding:9px 12px;border-radius:12px;border:1px solid var(--stroke);background:rgba(2,15,40,.5)}
+#trList{list-style:none;margin:10px 0 0;padding:0;max-height:52vh;overflow:auto;scroll-behavior:smooth}
+#trList li{display:grid;grid-template-columns:auto 1fr auto;gap:10px;padding:9px 8px;border-radius:12px;cursor:pointer;transition:background .2s;animation:viewIn .35s var(--ease) both}
+#trList li:hover{background:rgba(120,190,255,.08)}
+#trList li.now{background:linear-gradient(90deg,rgba(47,139,255,.28),rgba(47,139,255,.05));box-shadow:inset -3px 0 0 var(--cyan)}
+#trList time{color:var(--cyan);font-size:.75rem;direction:ltr;padding-top:3px}
+#trList .ku{font-size:1rem;line-height:1.6}
+#trList .or{color:var(--muted);font-size:.8rem;display:block;direction:auto}
+#trList .edit{opacity:.5;border:0;background:none;cursor:pointer}
+#trList .edit:hover{opacity:1}
+#trList .eng{font-size:.6rem;color:var(--muted);border:1px solid var(--stroke);border-radius:6px;padding:0 4px;margin-inline-start:6px}
+
+/* ---------- settings ---------- */
+.settings-card{padding:16px;margin-bottom:14px;display:flex;flex-direction:column;gap:14px}
+.settings-card h3{margin:0;color:var(--cyan)}
+.settings-card label{display:flex;flex-direction:column;gap:6px;font-size:.92rem}
+.settings-card label.row{flex-direction:row;justify-content:space-between;align-items:center}
+.settings-card select,.settings-card input[type=url],.settings-card input[type=password]{padding:11px;border-radius:12px;border:1px solid var(--stroke);background:rgba(2,15,40,.55)}
+input[type=range]{accent-color:var(--cyan);width:100%}
+input[type=color]{width:52px;height:34px;border:1px solid var(--stroke);border-radius:10px;background:none;padding:2px}
+.preview{border-radius:14px;padding:30px 10px;background:linear-gradient(135deg,#334,#123 60%,#0a1630),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='1' fill='%23ffffff22'/%3E%3C/svg%3E")}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.swatches button{width:30px;height:30px;border-radius:50%;border:2px solid rgba(255,255,255,.3);cursor:pointer}
+.switch{position:relative;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.switch input{position:absolute;opacity:0}
+.switch span{width:44px;height:24px;border-radius:99px;background:rgba(255,255,255,.15);position:relative;transition:.25s;flex:none}
+.switch span::after{content:"";position:absolute;top:3px;right:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.25s var(--ease)}
+.switch input:checked+span{background:var(--blue)}
+.switch input:checked+span::after{right:23px}
+
+/* ---------- tab bar ---------- */
+.tabbar{position:fixed;bottom:10px;left:12px;right:12px;z-index:30;display:flex;justify-content:space-around;padding:6px;margin-bottom:env(safe-area-inset-bottom);max-width:600px;margin-inline:auto}
+.tabbar button{flex:1;border:0;background:none;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:.72rem;padding:6px 0;border-radius:14px;cursor:pointer;transition:.25s var(--ease)}
+.tabbar button span{font-size:1.15rem}
+.tabbar button.active{color:#fff;background:linear-gradient(135deg,rgba(47,139,255,.45),rgba(20,66,184,.35));box-shadow:0 0 18px rgba(47,139,255,.35)}
+
+/* ---------- dialog + toast ---------- */
+dialog{color:var(--text);max-width:520px;width:calc(100% - 24px);padding:18px}
+dialog::backdrop{background:rgba(0,8,25,.65);backdrop-filter:blur(4px)}
+dialog h3{margin-top:0}
+dialog .orig{color:var(--muted)}
+dialog textarea,dialog input{width:100%;padding:11px;border-radius:12px;border:1px solid var(--stroke);background:rgba(2,15,40,.6);margin-bottom:10px;font-size:1.05rem}
+.dlg-actions{display:flex;flex-wrap:wrap;gap:6px}
+.toast{position:fixed;bottom:96px;left:50%;transform:translate(-50%,30px);opacity:0;z-index:50;padding:12px 18px;border-radius:14px;
+  background:rgba(10,40,100,.9);border:1px solid var(--stroke);transition:.35s var(--ease);max-width:90vw;text-align:center;pointer-events:none}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.err{background:rgba(110,20,50,.92)}
+
+@media (min-width:900px){
+  #view-player.active{display:grid;grid-template-columns:1.6fr 1fr;gap:14px;align-items:start}
+  .transcript{margin-top:6px}
+  #trList{max-height:70vh}
+}
+@media (max-width:520px){
+  .brand small{display:none}
+  .linkbox{flex-wrap:wrap}
+  .linkbox input{flex-basis:100%}
+  .engines span:not(.on){display:none}
+  .linkbox .btn{flex:1}
+}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* standalone additions */
+.note{color:var(--muted);font-size:.82rem;margin:0}
+.note a{color:var(--cyan)}
+.req{color:var(--cyan);font-weight:400;font-size:.8rem}
+.settings-card input[type=text]{padding:11px;border-radius:12px;border:1px solid var(--stroke);background:rgba(2,15,40,.55)}
+.setup-logo{font-size:2.6rem;text-align:center;animation:pulse 2.4s var(--ease) infinite}
+#setupDlg h3{text-align:center}
+#setupDlg p{line-height:1.7}
+
+.log{color:var(--cyan);font-size:.78rem;line-height:1.5;opacity:.9;white-space:normal}
+.job-status.error .log{color:#ffb3c7}
+.num{direction:ltr;unicode-bidi:isolate}
+.job-status.error .wave{display:none}
+.ver-tag{font-size:.6rem;padding:1px 6px;border-radius:99px;background:rgba(127,212,255,.18);color:var(--cyan);-webkit-text-fill-color:var(--cyan);vertical-align:middle}
+#logText{white-space:pre-line}
+
+</style>
+</head>
+<body>
+
+<!-- Moving blue background (motion graphics) -->
+<div class="bg" aria-hidden="true">
+  <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
+  <span class="grid"></span>
+  <canvas id="particles"></canvas>
+</div>
+
+<header class="topbar glass">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+      <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#7fd4ff"/><stop offset="1" stop-color="#2f6bff"/></linearGradient></defs>
+      <rect x="4" y="10" width="56" height="40" rx="12" fill="none" stroke="url(#lg)" stroke-width="4"/>
+      <path class="logo-play" d="M27 21 L42 30 L27 39 Z" fill="url(#lg)"/>
+      <rect class="logo-line l1" x="14" y="54" width="36" height="4" rx="2" fill="#7fd4ff"/>
+    </svg>
+    <div>
+      <h1>ژێرنڤیسا بادینی <span class="ver-tag">v4</span></h1>
+      <small>هەر ڤیدیۆیەک، ب بادینیا دهۆک و ئامێدیێ · <b class="ver">v4</b></small>
+    </div>
+  </div>
+  <div class="engines" id="engines" title="AI یێن گرێدای"></div>
+</header>
+
+<main id="app">
+
+  <!-- HOME -->
+  <section class="view active" id="view-home">
+    <div class="hero glass reveal">
+      <h2>لینکێ ڤیدیۆیێ یوتیوبێ ل ڤێرە دانە</h2>
+      <form id="linkForm" class="linkbox">
+        <input id="linkInput" type="url" inputmode="url" placeholder="https://youtube.com/watch?v=…" autocomplete="off" dir="ltr">
+        <button type="button" id="pasteBtn" class="icon-btn" title="پەیست">📋</button>
+        <button type="submit" class="btn primary glow">دەستپێبکە</button>
+      </form>
+      <p class="hint">یان ل ناڤ یوتیوبێ بگەڕێ 👇</p>
+      <form id="searchForm" class="linkbox">
+        <input id="searchInput" type="search" placeholder="بگەڕێ… (بۆ نموونە: دادگەها سەددامی)" autocomplete="off">
+        <button type="submit" class="btn">🔍 بگەڕێ</button>
+      </form>
+    </div>
+
+    <div id="searchResults" class="cards"></div>
+    <button id="moreResults" class="btn ghost hidden">زێدەتر</button>
+
+    <h3 class="section-title reveal">دووماهیک ڤیدیۆ</h3>
+    <div id="recent" class="cards"></div>
+  </section>
+
+  <!-- PLAYER -->
+  <section class="view" id="view-player">
+    <div class="player-wrap glass">
+      <div id="stage" class="stage">
+        <div id="ytPlayer"></div>
+        <div id="subOverlay" class="sub-overlay"><div class="sub-orig" id="subOrig"></div><div class="sub-ku" id="subKu"></div></div>
+        <div class="stage-controls">
+          <button id="fsBtn" class="icon-btn small" title="هەمی شاشە">⛶</button>
+        </div>
+      </div>
+
+      <div class="job-status" id="jobStatus">
+        <div class="ring"><svg viewBox="0 0 36 36"><circle class="track" cx="18" cy="18" r="15.9"/><circle id="ringBar" class="bar" cx="18" cy="18" r="15.9"/></svg><b id="ringText">0%</b></div>
+        <div class="status-text">
+          <strong id="videoTitle">…</strong>
+          <span id="stageText">ئامادەکرن…</span>
+          <small id="logText" class="log"></small>
+          <small id="clock" class="log num"></small>
+          <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <button class="chip num" id="delayMinus" title="ژێرنڤیس زووتر">−0.5s</button>
+        <span class="chip ghost num" id="delayVal">0.0s</span>
+        <button class="chip num" id="delayPlus" title="ژێرنڤیس درەنگتر">+0.5s</button>
+        <select class="chip num" id="speedSel" title="لەزاتیا ڤیدیۆیێ">
+          <option value="0.5">0.5×</option><option value="0.75">0.75×</option>
+          <option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option>
+        </select>
+        <button class="chip" id="toggleOrig">زمانێ ئەسلی</button>
+        <a class="chip" id="dlSrt" download>⬇ SRT</a>
+        <button class="chip" id="shareBtn">↗ پارڤەکرن</button>
+        <button class="chip danger" id="redoBtn" title="دووبارە وەرگێڕان">↻</button>
+      </div>
+    </div>
+
+    <div class="transcript glass">
+      <div class="transcript-head">
+        <h3>هەمی ئاخفتن</h3>
+        <input id="trSearch" type="search" placeholder="ل ناڤ ئاخفتنێ بگەڕێ…">
+        <label class="switch"><input type="checkbox" id="followToggle" checked><span></span> دویڤچوون</label>
+      </div>
+      <ol id="trList"></ol>
+    </div>
+  </section>
+
+  <!-- HISTORY -->
+  <section class="view" id="view-history">
+    <h2 class="section-title">مێژوو</h2>
+    <div id="historyList" class="cards"></div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="view" id="view-settings">
+    <h2 class="section-title">ڕێکخستن</h2>
+
+    <div class="glass settings-card">
+      <h3>شێوازێ ژێرنڤیسێ</h3>
+      <div class="preview" id="preview">
+        <div class="sub-overlay static"><div class="sub-orig">ماذا تريد مني؟</div><div class="sub-ku">تە چ ژ من دڤێت؟</div></div>
+      </div>
+
+      <label>جۆرێ نڤیسینێ (فۆنت)
+        <select id="s_font">
+          <option value="Vazirmatn">Vazirmatn</option>
+          <option value="Noto Kufi Arabic">Noto Kufi</option>
+          <option value="Noto Naskh Arabic">Noto Naskh</option>
+          <option value="Noto Sans Arabic">Noto Sans</option>
+          <option value="Cairo">Cairo</option>
+          <option value="Lateef">Lateef</option>
+        </select>
+      </label>
+      <label>مەزناهی: <b id="s_size_v"></b>
+        <input type="range" id="s_size" min="14" max="64" step="1">
+      </label>
+      <label class="row">ڕەنگێ نڤیسینێ <input type="color" id="s_color"></label>
+      <div class="swatches" id="colorSwatches"></div>
+      <label class="row">ڕەنگێ پاشبنەمایێ <input type="color" id="s_bg"></label>
+      <label>شەفافیا پاشبنەمایێ: <b id="s_bgop_v"></b>
+        <input type="range" id="s_bgop" min="0" max="100" step="5">
+      </label>
+      <label>هێڵا دەوروبەر (Outline): <b id="s_outline_v"></b>
+        <input type="range" id="s_outline" min="0" max="6" step="0.5">
+      </label>
+      <label>جهـ (ژ بنی): <b id="s_pos_v"></b>
+        <input type="range" id="s_pos" min="2" max="80" step="1">
+      </label>
+      <label class="row">نڤیسینا ستویر (Bold) <span class="switch"><input type="checkbox" id="s_bold"><span></span></span></label>
+      <label class="row">زمانێ ئەسلی ژی نیشان بدە <span class="switch"><input type="checkbox" id="s_dual"><span></span></span></label>
+      <label class="row">ناڤێ ئاخفتنکەری نیشان بدە <span class="switch"><input type="checkbox" id="s_speaker"><span></span></span></label>
+      <button class="btn ghost" id="resetStyle">ڤەگەڕاندنا ڕێکخستنێن ئێکەم</button>
+    </div>
+
+    <div class="glass settings-card">
+      <h3>کلیلێن AI (API Keys)</h3>
+      <p class="note">کلیل تنێ ل سەر ڤی مۆبایلی دهێنە پاراستن و بۆ چ کەسان ناهێنە فرێکرن.</p>
+      <label>Gemini API Key <b class="req">(پێتڤییە)</b>
+        <input id="s_kGemini" type="password" dir="ltr" placeholder="AIza…" autocomplete="off">
+      </label>
+      <label>Claude API Key (نەپێتڤی — یاریدەدەر)
+        <input id="s_kClaude" type="password" dir="ltr" placeholder="sk-ant-…" autocomplete="off">
+      </label>
+      <label>ChatGPT API Key (نەپێتڤی — یاریدەدەر)
+        <input id="s_kOpenai" type="password" dir="ltr" placeholder="sk-…" autocomplete="off">
+      </label>
+      <label>YouTube API Key (نەپێتڤی — بۆ گەڕیانێ ل ناڤ ئەپێ)
+        <input id="s_kYoutube" type="password" dir="ltr" placeholder="AIza…" autocomplete="off">
+      </label>
+      <label class="row">AIیەکا دووێ وەرگێڕانێ پشکنیت (هێدیتر، باشتر)
+        <select id="s_review"><option value="">نە</option><option value="claude">Claude</option><option value="openai">ChatGPT</option><option value="gemini">Gemini</option></select>
+      </label>
+      <label>مۆدێلا Gemini
+        <input id="s_gModel" type="text" dir="ltr">
+      </label>
+      <button class="btn" id="testKeys">🔌 تاقیکرنا کلیلان</button>
+    </div>
+
+    <div class="glass settings-card">
+      <h3>ئەپ</h3>
+      <label class="row">شاشە ڤەناکەڤیت دەمێ تەماشەکرنێ <span class="switch"><input type="checkbox" id="s_wake"><span></span></span></label>
+      <label class="row">ئەنیمەیشن (موشن) <span class="switch"><input type="checkbox" id="s_motion"><span></span></span></label>
+      <button class="btn ghost" id="clearLocal">پاقژکرنا مێژوویا ل سەر مۆبایلێ</button>
+    </div>
+  </section>
+</main>
+
+<nav class="tabbar glass">
+  <button data-view="home" class="active"><span>🏠</span>دەستپێک</button>
+  <button data-view="player"><span>▶</span>تەماشەکرن</button>
+  <button data-view="history"><span>🕘</span>مێژوو</button>
+  <button data-view="settings"><span>⚙</span>ڕێکخستن</button>
+</nav>
+
+<!-- Edit-line dialog -->
+<dialog id="editDlg" class="glass">
+  <form method="dialog">
+    <h3>دەستکاریکرنا ڤێ هێلێ</h3>
+    <p class="orig" id="editOrig" dir="auto"></p>
+    <textarea id="editText" rows="3"></textarea>
+    <input id="editNote" placeholder="داخوازا تە ژ AI (نەپێتڤی): بۆ نموونە «کورتتر بکە»">
+    <div class="dlg-actions">
+      <button value="save" class="btn primary">پاشەکەفت</button>
+      <button value="gemini" class="btn">✨ جیمنای باشتر بکەت</button>
+      <button value="claude" class="btn">✨ کلاود</button>
+      <button value="openai" class="btn">✨ چات جی پی تی</button>
+      <button value="cancel" class="btn ghost">داخستن</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- First-run setup: paste the Gemini key once -->
+<dialog id="setupDlg" class="glass">
+  <form method="dialog" id="setupForm">
+    <div class="setup-logo">🔑</div>
+    <h3>بخێر بێی! ئێک گاڤ تنێ ماوە</h3>
+    <p>کلیلا <b>Gemini API</b> یا خۆ ل ڤێرە پەیست بکە. ئێک جار تنێ، پاشی ئەپ دێ وێ ل بیرا خۆ هەبیت.</p>
+    <p class="note">کلیل ل کیڤە یە؟ <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> ← ل سەر ئایکۆنا کۆپیێ 📋 بدە.</p>
+    <input id="setupKey" type="password" dir="ltr" placeholder="AIza…" autocomplete="off">
+    <div class="dlg-actions">
+      <button type="button" id="setupPaste" class="btn">📋 پەیست</button>
+      <button value="save" class="btn primary">پاشەکەفت و دەستپێکرن</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast"></div>
+
+<script src="https://www.youtube.com/iframe_api" async></script>
+<script>
+// All AI instructions in one place, so they are easy to improve.
+
+const BADINI_STYLE = `
+You are a professional subtitle translator. Your ONLY target language is
+Kurdish BADINI (Behdînî, Northern Kurdish / Kurmanji) exactly as it is spoken
+in DUHOK and AMEDI (Kurdistan Region of Iraq).
+
+Script: Kurdish Arabic script, right-to-left, the way Duhok TV channels and
+newspapers write Badini (letters: ئ ا ب پ ت ج چ ح خ د ر ز ژ س ش ع غ ف ڤ ق ک گ ل م ن ه ە و ۆ وو ی ێ).
+
+STRICT RULES
+1. Write natural, everyday Badini of Duhok/Amedi — NOT Sorani, NOT Turkish-Kurmanji
+   written in Latin, NOT Arabic, NOT Persian.
+   - Use Badini grammar and words: ئەز، تو، ئەو، ئەم، هوین؛ دێ (future)، نە / نا (negation)؛
+     ژ، ل، بۆ، دگەل، دناڤ، ل سەر؛ چ، کی، کیڤە، چاوا، بۆچی؛ نوکە / ئێستا؛ گەلەک؛ هەمی؛ هندەک.
+   - NEVER use Sorani forms such as: دەکەم / ئەکەم (use دکەم)، دەچم (use دچم)، زۆر (use گەلەک)،
+     ئێوە (use هوین)، چۆن (use چاوا)، لەگەڵ (use دگەل)، لە (use ل / ژ)، بەڵام (use بەلێ / لێ)، ئێمە (use ئەم).
+2. Keep the meaning, tone and emotion of the speaker. Translate idioms by meaning, not word-for-word.
+3. Subtitles must be SHORT and easy to read: max ~42 characters per line, max 2 lines.
+4. Keep names of people and places, but write them in Kurdish script
+   (e.g. Saddam → سەددام, Baghdad → بەغدا, Duhok → دهۆک).
+5. Numbers: use Western digits (1, 2, 3) or as the speaker said them.
+6. Do NOT add explanations, notes, quotes, or the original text. Only the Badini subtitle.
+7. Swear words / insults: translate the meaning honestly but not more vulgar than the original.
+
+Examples (Arabic → Badini):
+- "ماذا تريد مني؟" → "تە چ ژ من دڤێت؟"
+- "أنا لا أعرف هذا الرجل" → "ئەز ڤی زەلامی ناناسم"
+- "سوف نذهب غداً إلى المحكمة" → "سوبە دێ چینە دادگەهێ"
+- "هذا ظلم كبير" → "ئەڤە ستەمەکا مەزنە"
+Examples (English → Badini):
+- "Where are you going?" → "تو دێ چییە کیڤە؟"
+- "I told you many times" → "من گەلەک جاران گۆتە تە"
+`.trim();
+
+function transcribePrompt(startSec, endSec) {
+  return `
+Listen carefully to the audio of this video segment (from ${startSec}s to ${endSec}s of the full video).
+Write an accurate transcript in the ORIGINAL spoken language (do not translate).
+
+Return ONLY valid JSON, no markdown, in this exact shape:
+{"language":"<ISO code of the main spoken language, e.g. ar, en, tr, fa>",
+ "segments":[{"start":<seconds from the START OF THE FULL VIDEO, number>,"end":<seconds>,"speaker":"<short label like A, B, Judge, or empty>","text":"<what was said>"}]}
+
+Rules:
+- Times must be absolute (full video), between ${startSec} and ${endSec}.
+- One segment = one subtitle: 1 to 7 seconds, one sentence or a natural phrase.
+- Do not skip speech. Do not invent speech. Skip music / silence (no segments for them).
+- If there is no speech at all, return {"language":"","segments":[]}.
+`.trim();
+}
+
+function translatePrompt(lines, sourceLang, context) {
+  return `
+${BADINI_STYLE}
+
+Source language: ${sourceLang || 'auto-detect'}.
+${context ? `Video context (for better word choice): ${context}\n` : ''}
+Translate EVERY line below into Badini. Lines are numbered. Previous lines may help you understand context.
+
+Return ONLY valid JSON, no markdown: {"t":[{"i":<number>,"k":"<Badini subtitle>"}]}
+You MUST return exactly ${lines.length} items, one for each "i".
+
+Lines:
+${lines.map(l => `${l.i}: ${l.text}`).join('\n')}
+`.trim();
+}
+
+function reviewPrompt(pairs) {
+  return `
+${BADINI_STYLE}
+
+Below are subtitles already translated into Badini. Check each one:
+- fix any Sorani words or grammar, wrong meaning, or unnatural Badini;
+- keep good lines unchanged.
+Return ONLY valid JSON: {"t":[{"i":<number>,"k":"<final Badini>"}]} with exactly ${pairs.length} items.
+
+${pairs.map(p => `${p.i}: ORIGINAL: ${p.text}\n${p.i}: BADINI: ${p.ku}`).join('\n')}
+`.trim();
+}
+
+function improveLinePrompt(text, current, note) {
+  return `
+${BADINI_STYLE}
+
+Original: ${text}
+Current Badini: ${current}
+${note ? `User wish: ${note}` : 'Make it more natural Duhok/Amedi Badini.'}
+Return ONLY the improved Badini subtitle text, nothing else.
+`.trim();
+}
+
+
+// ONE call does both: listen + translate to Badini (twice as fast as two calls)
+function listenTranslatePrompt(startSec, endSec) {
+  return `
+${BADINI_STYLE}
+
+TASK: Listen carefully to the audio of this video segment (from ${startSec}s to ${endSec}s of the full video).
+For every spoken sentence, write (1) exactly what was said in the ORIGINAL language and
+(2) its Badini subtitle following all the rules above.
+
+Return ONLY valid JSON, no markdown, in this exact shape:
+{"language":"<ISO code of the main spoken language, e.g. ar, en, tr, fa>",
+ "segments":[{"start":<seconds from the START OF THE FULL VIDEO>,"end":<seconds>,"speaker":"<short label or empty>","text":"<original words>","ku":"<Badini subtitle>"}]}
+
+Rules:
+- Times must be absolute (full video), between ${startSec} and ${endSec}.
+- One segment = one subtitle: 1 to 7 seconds, one sentence or a natural phrase.
+- Do not skip speech. Do not invent speech. No segments for music or silence.
+- If there is no speech at all, return {"language":"","segments":[]}.
+`.trim();
+}
+
+
+
+/* ===== Badini Subs engine — runs fully on the phone, talks directly to Gemini / Claude / ChatGPT ===== */
+/* Needs from prompts.js: BADINI_STYLE, listenTranslatePrompt, translatePrompt, reviewPrompt, improveLinePrompt */
+const Engine = (() => {
+  'use strict';
+  // Free Gemini keys allow only a few requests per minute, so we stay gentle (2 at a time).
+  const CONF = { concurrency: 2, batch: 35, firstWindow: 60, windowSec: 300, timeout: 240000 };
+  // If the chosen model doesn't exist, these are tried automatically (newest first).
+  const MODEL_FALLBACKS = ['gemini-flash-latest', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3-flash-preview'];
+  let K = {};               // keys + options from the app
+  let LOG = () => {};       // live status line (shown under the video)
+  let workingModel = null;  // the model that answered successfully
+  let noMediaRes = false;   // turn off the "low video resolution" speed trick if a model refuses it
+  const setKeys = k => { K = { ...k }; if (k.gModel && k.gModel !== workingModel) workingModel = null; };
+
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  function limiter(max) {
+    let active = 0; const q = [];
+    const next = () => {
+      if (active >= max || !q.length) return;
+      active++; const { fn, res, rej } = q.shift();
+      fn().then(res, rej).finally(() => { active--; next(); });
+    };
+    return fn => new Promise((res, rej) => { q.push({ fn, res, rej }); next(); });
+  }
+
+  class AIError extends Error { constructor(m, status, retry, kind = '') { super(m); this.status = status; this.retry = retry; this.kind = kind; } }
+
+  // Reads Google's "wait N seconds" hint from a 429 answer
+  function retryDelaySec(json, text) {
+    const d = json?.error?.details?.find(x => x.retryDelay)?.retryDelay || (String(text).match(/retry in ([\d.]+)s/i) || [])[1];
+    return d ? Math.ceil(parseFloat(d)) : 0;
+  }
+
+  async function postJson(url, headers, body, { tries = 6, who = 'AI' } = {}) {
+    let last;
+    for (let a = 0; a < tries; a++) {
+      const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), CONF.timeout);
+      let wait = 0;
+      try {
+        const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: ctrl.signal });
+        const text = await r.text();
+        if (r.ok) return JSON.parse(text);
+        let j = null; try { j = JSON.parse(text); } catch { /* raw */ }
+        const msg = String(j?.error?.message || text).slice(0, 300);
+        if (r.status === 429) {
+          // "limit: 0" = this model has NO free quota on this key → try another model
+          if (/limit:\s*0\b/i.test(text)) throw new AIError(msg, 429, false, 'nofree');
+          if (/per[ _-]?day|PerDay|daily/i.test(text)) throw new AIError(msg, 429, false, 'daily');   // daily limit: waiting won't help
+          wait = Math.min(65, Math.max(retryDelaySec(j, text), 15 * (a + 1)));
+          last = new AIError(msg, 429, true, 'rate');
+          LOG(`⏳ ${who}: سنوورێ خولەکێ یێ بەلاش — چاڤەڕێ ${wait} چرکە (جارا ${a + 1})`);
+        } else if (r.status >= 500) {
+          wait = 3 * (a + 1); last = new AIError(msg, r.status, true, 'server');
+          LOG(`⏳ ${who}: سێرڤەر مژوولە (${r.status}) — دووبارە هەول ددەم…`);
+        } else {
+          const kind = r.status === 404 || /not found|not supported/i.test(msg) ? 'model'
+            : r.status === 400 && /API key|API_KEY/i.test(msg) || r.status === 401 || r.status === 403 ? 'key' : 'bad';
+          throw new AIError(msg, r.status, false, kind);
+        }
+      } catch (e) {
+        if (e instanceof AIError && !e.retry) throw e;
+        if (!(e instanceof AIError)) {
+          last = e.name === 'AbortError' ? new AIError('timeout — AI درەنگ بەرسڤ دا', 0, true, 'timeout') : new AIError(e.message, 0, true, 'net');
+          wait = 3 * (a + 1);
+          LOG(`⏳ ${who}: ${e.name === 'AbortError' ? 'بەرسڤ درەنگ کەفت' : 'گرێدانا ئینتەرنێتێ'} — دووبارە هەول ددەم…`);
+        }
+      } finally { clearTimeout(t); }
+      await sleep(wait * 1000);
+    }
+    throw last;
+  }
+
+  function parseJsonLoose(text) {
+    if (!text) throw new Error('empty AI answer');
+    const clean = text.replace(/```(?:json)?/gi, '').trim();
+    try { return JSON.parse(clean); } catch { /* next */ }
+    const a = clean.indexOf('{'), b = clean.lastIndexOf('}');
+    if (a >= 0 && b > a) return JSON.parse(clean.slice(a, b + 1));
+    throw new Error('AI answer was not JSON');
+  }
+
+  // ---------- Gemini (with automatic model fallback) ----------
+  async function geminiOnce(model, parts, { json, temperature, video }) {
+    const gen = { temperature, ...(json ? { responseMimeType: 'application/json' } : {}) };
+    if (video && !noMediaRes) gen.mediaResolution = 'MEDIA_RESOLUTION_LOW'; // fewer video tokens = faster + cheaper (speech is in the audio)
+    const d = await postJson(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      { 'x-goog-api-key': K.gemini }, { contents: [{ role: 'user', parts }], generationConfig: gen }, { who: 'Gemini' });
+    const text = d?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+    if (!text) throw new AIError('Gemini بەرسڤا ڤالا دا (' + (d?.candidates?.[0]?.finishReason || d?.promptFeedback?.blockReason || '?') + ')', 0, true, 'empty');
+    return text;
+  }
+  async function gemini(parts, opts = {}) {
+    if (!K.gemini) throw new AIError('Gemini key missing', 0, false, 'key');
+    const o = { json: true, temperature: 0.3, video: false, ...opts };
+    const candidates = [...new Set([workingModel, K.gModel, ...MODEL_FALLBACKS].filter(Boolean))];
+    let lastErr;
+    for (const model of candidates) {
+      try {
+        const text = await geminiOnce(model, parts, o);
+        if (workingModel !== model) { workingModel = model; Engine.onModel?.(model); }
+        return text;
+      } catch (e) {
+        if (e.kind === 'bad' && o.video && !noMediaRes && /media_?resolution/i.test(e.message)) { noMediaRes = true; return gemini(parts, opts); }
+        if (e.kind !== 'model' && e.kind !== 'nofree' && e.kind !== 'daily' && e.kind !== 'rate') throw e;
+        LOG(e.kind === 'model' ? `🔄 مۆدێلا «${model}» نەهاتە دیتن — یا دی تاقی دکەم…`
+          : `🔄 «${model}» سنوورێ بەلاش نینە/ب دووماهی هات — مۆدێلەکا دی تاقی دکەم…`);
+        lastErr = e;
+      }
+    }
+    throw lastErr;
+  }
+
+  async function claude(prompt) {
+    if (!K.claude) throw new AIError('Claude key missing', 0, false, 'key');
+    const d = await postJson('https://api.anthropic.com/v1/messages', {
+      'x-api-key': K.claude, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true',
+    }, { model: K.cModel || 'claude-sonnet-5-5', max_tokens: 8000, messages: [{ role: 'user', content: prompt }] }, { who: 'Claude', tries: 3 });
+    return (d.content || []).map(c => c.text || '').join('');
+  }
+  async function openai(prompt, json = true) {
+    if (!K.openai) throw new AIError('ChatGPT key missing', 0, false, 'key');
+    const d = await postJson('https://api.openai.com/v1/chat/completions', { authorization: 'Bearer ' + K.openai },
+      { model: K.oModel || 'gpt-5', messages: [{ role: 'user', content: prompt }], ...(json ? { response_format: { type: 'json_object' } } : {}) }, { who: 'ChatGPT', tries: 3 });
+    return d?.choices?.[0]?.message?.content || '';
+  }
+  const has = e => !!K[e];
+  const ask = (e, prompt, json = true) => e === 'gemini' ? gemini([{ text: prompt }], { json }) : e === 'claude' ? claude(prompt) : openai(prompt, json);
+  const ORDER = ['gemini', 'claude', 'openai'];
+
+  // ---------- LISTEN + TRANSLATE in ONE Gemini call ----------
+  async function listenWindow(videoId, start, end) {
+    const text = await gemini([
+      { fileData: { mimeType: 'video/*', fileUri: `https://www.youtube.com/watch?v=${videoId}` },
+        videoMetadata: { startOffset: `${start}s`, endOffset: `${end}s` } },
+      { text: listenTranslatePrompt(start, end) },
+    ], { temperature: 0.2, video: true });
+    const j = parseJsonLoose(text);
+    const segs = (j.segments || [])
+      .map(s => ({ start: +s.start, end: +s.end, speaker: s.speaker || '', text: String(s.text || '').trim(), ku: String(s.ku || '').trim() }))
+      .filter(s => s.text && isFinite(s.start) && isFinite(s.end))
+      .map(s => (start > 0 && s.start < start - 2) ? { ...s, start: s.start + start, end: s.end + start } : s)
+      .map(s => ({ ...s, end: Math.max(s.end, s.start + 0.8) }));
+    return { language: j.language || '', segments: segs };
+  }
+
+  // ---------- translate (only for lines Gemini left without Badini, or as backup) ----------
+  const valid = (arr, lines) => Array.isArray(arr) && (s => lines.every(l => s.has(l.i)))(new Set(arr.filter(x => x && typeof x.k === 'string' && x.k.trim()).map(x => +x.i)));
+  async function translateBatch(lines, lang) {
+    const errs = [];
+    for (const e of ORDER) {
+      if (!has(e)) continue;
+      try {
+        const out = parseJsonLoose(await ask(e, translatePrompt(lines, lang, ''))).t;
+        if (!valid(out, lines)) throw new Error('missing lines');
+        return { engine: e, items: out.map(x => ({ i: +x.i, k: x.k.trim() })) };
+      } catch (err) { errs.push(`${e}: ${err.message}`); }
+    }
+    throw new Error(errs.join(' | ') || 'no AI key');
+  }
+  async function reviewBatch(pairs) {
+    const e = K.review; if (!e || !has(e)) return null;
+    try { const out = parseJsonLoose(await ask(e, reviewPrompt(pairs))).t; return valid(out, pairs) ? out.map(x => ({ i: +x.i, k: x.k.trim() })) : null; }
+    catch { return null; }
+  }
+  async function improveLine(text, current, note, engine) {
+    if (!has(engine)) engine = ORDER.find(has);
+    if (!engine) throw new Error('no AI key');
+    const out = await ask(engine, improveLinePrompt(text, current, note), false);
+    return { engine, text: out.replace(/^["'«]|["'»]$/g, '').trim() };
+  }
+
+  async function testKeys() {
+    const out = {};
+    const probe = async (e, fn) => { if (!has(e)) return; try { await fn(); out[e] = true; } catch (err) { out[e] = err.message; } };
+    await Promise.all([
+      probe('gemini', async () => { await gemini([{ text: 'Say OK' }], { json: false }); out.model = workingModel; }),
+      probe('claude', () => claude('Say OK')),
+      probe('openai', () => openai('Say OK', false)),
+      probe('youtube', async () => { const r = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=1&q=test&key=${K.youtube}`); if (!r.ok) throw new Error('HTTP ' + r.status); }),
+    ]);
+    return out;
+  }
+  async function search(q, page = '') {
+    if (!K.youtube) throw new Error('YouTube key missing');
+    const r = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=20&q=${encodeURIComponent(q)}${page ? '&pageToken=' + page : ''}&key=${K.youtube}`);
+    const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || 'HTTP ' + r.status);
+    return { next: j.nextPageToken || '', items: (j.items || []).map(v => ({ id: v.id.videoId, title: v.snippet.title, channel: v.snippet.channelTitle, thumb: v.snippet.thumbnails?.medium?.url })) };
+  }
+
+  function dedupe(subs) {
+    subs.sort((a, b) => a.start - b.start);
+    const out = [];
+    for (const s of subs) {
+      const p = out[out.length - 1];
+      if (p && Math.abs(s.start - p.start) < 0.6 && s.text.slice(0, 15) === p.text.slice(0, 15)) continue;
+      if (p && p.end > s.start) p.end = Math.max(p.start + 0.5, s.start - 0.05);
+      out.push(s);
+    }
+    return out.map((s, n) => ({ ...s, n }));
+  }
+
+  // Windows: a SHORT first part (1 min) so subtitles appear fast, then 5-minute parts.
+  function windowsFor(duration) {
+    const w = []; let s = 0;
+    while (s < duration) { const len = s === 0 ? CONF.firstWindow : CONF.windowSec; w.push([s, Math.min(s + len, duration)]); s += len; }
+    return w;
+  }
+
+  /**
+   * Run (or resume) a job. job = { id, title, duration, subs:[], doneWindows:[], language }
+   * cb: { onProgress(p, text), onPartial(newSubs), onSave(job), onLog(text) }
+   */
+  async function run(job, cb = {}) {
+    if (!K.gemini) throw new Error('کلیلا Gemini نینە — ل ڕێکخستنێ دانە');
+    LOG = cb.onLog || (() => {});
+    job.doneWindows = job.doneWindows || []; job.subs = job.subs || []; job.failed = [];
+    const limit = limiter(CONF.concurrency);
+    const wins = job.duration > 0 ? windowsFor(job.duration) : null;
+    const total = wins ? wins.length : 0;
+    const prog = () => {
+      const d = job.doneWindows.length;
+      cb.onProgress?.(total ? Math.round(d / total * 100) : Math.min(95, d * 10), `بەشێ ${d}${total ? ' ژ ' + total : ''} ب دووماهی هات`);
+    };
+    const fmtT = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
+    const doWindow = async (start, end, idx) => {
+      LOG(`🎧 Gemini گوهـ ل ${fmtT(start)} – ${fmtT(end)} ددەت و وەردگێڕیت…`);
+      const t0 = Date.now();
+      const { language, segments } = await limit(() => listenWindow(job.id, start, end));
+      if (language && !job.language) job.language = language;
+      let lines = segments.map((s, i) => ({ ...s, i: idx * 100000 + i, engine: 'gemini' }));
+
+      // Lines Gemini didn't translate → backup translators
+      const missing = lines.filter(l => !l.ku);
+      if (missing.length) {
+        LOG(`🔁 ${missing.length} هێل بێ وەرگێڕان مان — وەرگێڕانا یاریدەدەر…`);
+        for (let b = 0; b < missing.length; b += CONF.batch) {
+          const batch = missing.slice(b, b + CONF.batch);
+          const { engine, items } = await limit(() => translateBatch(batch, job.language));
+          const m = new Map(items.map(x => [x.i, x.k]));
+          batch.forEach(l => { l.ku = m.get(l.i); l.engine = engine; });
+        }
+      }
+      if (K.review && lines.length) {
+        LOG('🔍 AIیا دووێ وەرگێڕانێ دپشکنیت…');
+        const rev = await limit(() => reviewBatch(lines.map(l => ({ i: l.i, text: l.text, ku: l.ku }))));
+        if (rev) { const m = new Map(rev.map(x => [x.i, x.k])); lines.forEach(l => { l.ku = m.get(l.i) || l.ku; }); }
+      }
+      const ready = lines.map(l => ({ start: l.start, end: l.end, speaker: l.speaker, text: l.text, ku: l.ku, engine: l.engine }));
+      if (ready.length) { job.subs = dedupe(job.subs.concat(ready)); cb.onPartial?.(ready); }
+      job.doneWindows.push(start);
+      cb.onSave?.(job); prog();
+      LOG(`✓ ${fmtT(start)} – ${fmtT(end)}: ${ready.length} هێل د ${Math.round((Date.now() - t0) / 1000)} چرکان دا`);
+      return segments.length;
+    };
+    const safe = async (s, e, i) => {
+      try { return await doWindow(s, e, i); }
+      catch (err) {
+        job.failed.push({ start: s, error: err.message, kind: err.kind });
+        LOG(`✗ ${fmtT(s)}: ${err.message}`); prog();
+        if (err.kind === 'key' || err.kind === 'daily' || err.kind === 'model') throw err; // no point trying other parts
+        return -1;
+      }
+    };
+
+    cb.onProgress?.(total ? Math.round(job.doneWindows.length / total * 100) : 0, 'دەستپێکرن…');
+    if (wins) {
+      const todo = wins.map(([s, e], i) => [s, e, i]).filter(([s]) => !job.doneWindows.includes(s));
+      // first part alone (fast first subtitles), then the rest in parallel
+      if (todo.length && todo[0][0] === 0) await safe(...todo.shift());
+      await Promise.all(todo.map(a => safe(...a)));
+    } else {
+      // length unknown: part by part until the video ends
+      for (let s = 0, i = 0, empty = 0; s < 6 * 3600 && empty < 2; i++) {
+        const len = s === 0 ? CONF.firstWindow : CONF.windowSec;
+        if (!job.doneWindows.includes(s)) { const n = await safe(s, s + len, i); empty = n <= 0 ? empty + 1 : 0; }
+        s += len;
+      }
+      const realErr = job.failed[0];
+      job.failed = job.failed.filter(f => f.start < (job.subs.at(-1)?.end || 0));
+      if (!job.subs.length && realErr) throw Object.assign(new Error(realErr.error), { kind: realErr.kind });
+    }
+    if (!job.subs.length) throw new Error(job.failed[0]?.error || 'چ ئاخفتن د ڤی ڤیدیۆیێ دا نەهاتە دیتن (یان ڤیدیۆ Public نینە)');
+    job.done = !job.failed.length;
+    cb.onSave?.(job);
+    LOG('');
+    return job;
+  }
+
+  function toSrt(subs, field = 'ku') {
+    const ts = t => { const ms = Math.round(t * 1000), p = (n, l = 2) => String(n).padStart(l, '0');
+      return `${p(Math.floor(ms / 3600000))}:${p(Math.floor(ms / 60000) % 60)}:${p(Math.floor(ms / 1000) % 60)},${p(ms % 1000, 3)}`; };
+    return subs.map((s, i) => `${i + 1}\n${ts(s.start)} --> ${ts(s.end)}\n${s[field]}\n`).join('\n');
+  }
+
+  return { setKeys, run, improveLine, testKeys, search, toSrt, CONF, has, onModel: null };
+})();
+
+/* Badini Subs — standalone app (no server). Keys are stored only on this device. */
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); }
+    catch { // storage full → remove the oldest saved videos and try again
+      try { const old = store.get('recent', []).slice(15); old.forEach(o => localStorage.removeItem('job:' + o.id)); localStorage.setItem(k, JSON.stringify(v)); } catch { /* give up */ }
+    }
+  },
+  del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
+};
+
+// ---------- settings ----------
+const DEFAULTS = {
+  font: 'Vazirmatn', size: 28, color: '#ffffff', bg: '#04142f', bgop: 55, outline: 2, pos: 8,
+  bold: true, dual: false, speaker: false, wake: true, motion: true,
+  kGemini: '', kClaude: '', kOpenai: '', kYoutube: '', review: '', gModel: 'gemini-flash-latest',
+};
+let S = { ...DEFAULTS, ...store.get('settings', {}) };
+if (!S.gModel || S.gModel === 'gemini-3.7-flash') S.gModel = DEFAULTS.gModel; // old wrong name → auto
+Engine.onModel = m => { S.gModel = m; store.set('settings', S); const el = document.querySelector('#s_gModel'); if (el) el.value = m; };
+
+const hexToRgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
+function applySettings() {
+  const r = document.documentElement.style;
+  r.setProperty('--sub-font', `'${S.font}'`); r.setProperty('--sub-size', S.size + 'px');
+  r.setProperty('--sub-color', S.color); r.setProperty('--sub-bg', hexToRgba(S.bg, S.bgop / 100));
+  r.setProperty('--sub-outline', S.outline + 'px'); r.setProperty('--sub-pos', S.pos + '%');
+  r.setProperty('--sub-weight', S.bold ? 700 : 400);
+  document.body.classList.toggle('no-motion', !S.motion);
+  $('#s_size_v').textContent = S.size + 'px'; $('#s_bgop_v').textContent = S.bgop + '%';
+  $('#s_outline_v').textContent = S.outline + 'px'; $('#s_pos_v').textContent = S.pos + '%';
+  $$('.sub-orig').forEach(el => el.style.display = S.dual ? '' : 'none');
+  $('#toggleOrig').classList.toggle('on', S.dual);
+  Engine.setKeys({ gemini: S.kGemini, claude: S.kClaude, openai: S.kOpenai, youtube: S.kYoutube, review: S.review, gModel: S.gModel });
+  renderEngines();
+}
+function saveSettings() { store.set('settings', S); applySettings(); }
+
+const FIELDS = ['font', 'size', 'color', 'bg', 'bgop', 'outline', 'pos', 'bold', 'dual', 'speaker', 'wake', 'motion',
+  'kGemini', 'kClaude', 'kOpenai', 'kYoutube', 'review', 'gModel'];
+function fillSettings() { for (const k of FIELDS) { const el = $('#s_' + k); if (el.type === 'checkbox') el.checked = !!S[k]; else el.value = S[k]; } }
+function bindSettings() {
+  for (const k of FIELDS) {
+    const el = $('#s_' + k);
+    el.addEventListener('input', () => {
+      S[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value.trim();
+      saveSettings(); if (k === 'speaker') renderCurrent(true);
+    });
+  }
+  fillSettings();
+  const colors = ['#ffffff', '#ffe066', '#7fd4ff', '#5df2c0', '#ffb3c7', '#000000'];
+  $('#colorSwatches').innerHTML = colors.map(c => `<button style="background:${c}" data-c="${c}" aria-label="${c}"></button>`).join('');
+  $('#colorSwatches').onclick = e => { const c = e.target.dataset.c; if (c) { S.color = c; $('#s_color').value = c; saveSettings(); } };
+  $('#resetStyle').onclick = () => {
+    for (const k of ['font', 'size', 'color', 'bg', 'bgop', 'outline', 'pos', 'bold', 'dual', 'speaker']) S[k] = DEFAULTS[k];
+    saveSettings(); fillSettings();
+  };
+  $('#clearLocal').onclick = () => {
+    if (!confirm('هەمی ڤیدیۆیێن پاشەکەفتکری دێ هێنە ژێبرن. باشە؟')) return;
+    Object.keys(localStorage).filter(k => /^(job|pos|delay):/.test(k) || k === 'recent').forEach(store.del);
+    renderRecent(); toast('مێژوو هاتە پاقژکرن');
+  };
+  $('#testKeys').onclick = async () => {
+    toast('🔌 تاقیکرن…');
+    const r = await Engine.testKeys();
+    const names = { gemini: 'Gemini', claude: 'Claude', openai: 'ChatGPT', youtube: 'YouTube' };
+    const model = r.model; delete r.model;
+    const parts = Object.entries(r).map(([k, v]) => `${names[k]}: ${v === true ? '✓' + (k === 'gemini' && model ? ' (' + model + ')' : '') : '✗ ' + friendlyError(v)}`);
+    toast(parts.join('  ·  ') || 'چ کلیل نینن', Object.values(r).some(v => v !== true));
+  };
+}
+function renderEngines() {
+  const list = [['Gemini', S.kGemini], ['Claude', S.kClaude], ['ChatGPT', S.kOpenai]];
+  $('#engines').innerHTML = list.map(([n, k]) => `<span class="${k ? 'on' : ''}">${n}</span>`).join('');
+  $('#searchForm').classList.toggle('hidden', !S.kYoutube);
+  $('.hint').classList.toggle('hidden', !S.kYoutube);
+}
+
+// ---------- first run ----------
+function setup() {
+  if (S.kGemini) return;
+  const dlg = $('#setupDlg'); dlg.showModal();
+  $('#setupPaste').onclick = async () => { try { $('#setupKey').value = (await navigator.clipboard.readText()).trim(); } catch { toast('ب دەستی پەیست بکە'); } };
+  dlg.addEventListener('close', () => {
+    const k = $('#setupKey').value.trim();
+    if (k.length < 20) { toast('کلیل نە دورستە، دووبارە هەول بدە', true); setTimeout(() => dlg.showModal(), 600); return; }
+    S.kGemini = k; saveSettings(); fillSettings(); toast('✓ کلیل هاتە پاشەکەفتکرن. لینکەکێ دانە!');
+  });
+}
+
+// ---------- ui helpers ----------
+let toastTimer;
+function toast(msg, err = false) {
+  const t = $('#toast'); t.textContent = msg; t.classList.toggle('err', err); t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), err ? 6000 : 3200);
+}
+function go(view) {
+  $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + view));
+  $$('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+  if (view === 'history') renderHistory();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+$$('.tabbar button').forEach(b => b.onclick = () => go(b.dataset.view));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = t => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
+function videoIdFrom(s) {
+  s = String(s || '').trim();
+  if (/^[\w-]{11}$/.test(s)) return s;
+  const m = s.match(/(?:v=|youtu\.be\/|embed\/|shorts\/|live\/)([\w-]{11})/);
+  return m ? m[1] : null;
+}
+const card = (v, extra = '') => `<div class="card glass" data-id="${esc(v.id)}">
+  <img loading="lazy" src="${esc(v.thumb || `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`)}" alt="">
+  <div class="meta"><b>${esc(v.title || v.id)}</b><small>${esc(v.channel || '')}</small>${extra}</div></div>`;
+const bindCards = el => { el.onclick = e => { const c = e.target.closest('.card'); if (c) openVideo(c.dataset.id); }; };
+
+// ---------- home ----------
+$('#linkForm').onsubmit = e => {
+  e.preventDefault();
+  const id = videoIdFrom($('#linkInput').value);
+  if (!id) return toast('ئەڤە لینکێ یوتیوبێ نینە', true);
+  $('#linkInput').value = ''; openVideo(id);
+};
+$('#pasteBtn').onclick = async () => {
+  try { $('#linkInput').value = await navigator.clipboard.readText(); $('#linkForm').requestSubmit(); }
+  catch { toast('لینکی ب دەستی پەیست بکە'); }
+};
+let nextPage = '', lastQuery = '';
+async function doSearch(q, page = '') {
+  try {
+    const r = await Engine.search(q, page);
+    const html = r.items.map(v => card(v)).join('');
+    $('#searchResults').innerHTML = page ? $('#searchResults').innerHTML + html : html;
+    nextPage = r.next; $('#moreResults').classList.toggle('hidden', !nextPage);
+  } catch (e) { toast(e.message, true); }
+}
+$('#searchForm').onsubmit = e => {
+  e.preventDefault(); lastQuery = $('#searchInput').value.trim();
+  if (lastQuery) { const id = videoIdFrom(lastQuery); id ? openVideo(id) : doSearch(lastQuery); }
+};
+$('#moreResults').onclick = () => doSearch(lastQuery, nextPage);
+bindCards($('#searchResults'));
+
+function addRecent(v) {
+  const list = store.get('recent', []).filter(x => x.id !== v.id);
+  list.unshift({ id: v.id, title: v.title, at: Date.now() });
+  store.set('recent', list.slice(0, 60));
+}
+function badgeFor(id) {
+  const j = store.get('job:' + id);
+  if (!j) return '';
+  return j.done ? '<span class="badge">✓ ئامادەیە</span>' : `<span class="badge">${j.subs?.length || 0} هێل…</span>`;
+}
+function renderRecent() {
+  const list = store.get('recent', []);
+  $('#recent').innerHTML = list.length ? list.slice(0, 12).map(v => card(v, badgeFor(v.id))).join('')
+    : '<p class="empty">هێشتا چ ڤیدیۆ نینن. لینکەکێ دانە و دەستپێبکە ✨</p>';
+}
+bindCards($('#recent'));
+function renderHistory() {
+  const list = store.get('recent', []);
+  $('#historyList').innerHTML = list.length ? list.map(v => card(v, badgeFor(v.id))).join('') : '<p class="empty">مێژوو ڤالایە</p>';
+}
+bindCards($('#historyList'));
+
+// ---------- player ----------
+let player = null, playerReady = false, ytApiReady = false, pendingId = null, playerFailed = false;
+const webOrigin = /^https?:/.test(location.origin) ? location.origin : '';
+let current = { id: null, subs: [], title: '', running: false };
+let delay = 0, lastIdx = -1, follow = true;
+const runningJobs = new Map(); // id → job (keeps running even if you open another video)
+
+window.onYouTubeIframeAPIReady = () => { ytApiReady = true; if (pendingId) createPlayer(pendingId); };
+function createPlayer(id) {
+  if (!ytApiReady) { pendingId = id; return; }
+  const start = Math.floor(store.get('pos:' + id, 0));
+  if (player) { if (playerReady) player.cueVideoById({ videoId: id, startSeconds: start }); else pendingId = id; return; }
+  player = new YT.Player('ytPlayer', {
+    videoId: id,
+    host: 'https://www.youtube-nocookie.com',
+    playerVars: { playsinline: 1, rel: 0, modestbranding: 1, fs: 0, cc_load_policy: 0, iv_load_policy: 3, start,
+      ...(webOrigin ? { origin: webOrigin, widget_referrer: webOrigin } : {}) },
+    events: {
+      onReady: () => { playerReady = true; if (pendingId && pendingId !== id) player.cueVideoById(pendingId); pendingId = null; },
+      onStateChange: e => keepAwake(e.data === YT.PlayerState.PLAYING),
+      onError: () => { playerFailed = true; toast('ئەڤ ڤیدیۆیە ناهێتە لێدان ل ناڤ ئەپێ (خودانێ وێ ڕێ نادەت)، بەلێ ژێرنڤیس هەر دێ هێتە چێکرن', true); },
+    },
+  });
+}
+// Length + title from the YouTube player (no server needed)
+async function videoMeta(id) {
+  for (let i = 0; i < 40 && !playerFailed; i++) { // up to ~10 s (stop early if the player failed)
+    if (playerReady && player.getVideoData?.().video_id === id) {
+      const d = player.getDuration?.() || 0, t = player.getVideoData().title || '';
+      if (d > 0) return { duration: Math.ceil(d), title: t };
+    }
+    await new Promise(r => setTimeout(r, 250));
+  }
+  return { duration: 0, title: (playerReady && player.getVideoData?.().title) || '' };
+}
+
+async function openVideo(id) {
+  if (!S.kGemini) { setup(); return; }
+  go('player');
+  current = { id, subs: [], title: '' }; playerFailed = false;
+  lastIdx = -1; delay = store.get('delay:' + id, 0); showDelay();
+  $('#trList').innerHTML = ''; $('#subKu').textContent = ''; $('#subOrig').textContent = '';
+  $('#videoTitle').textContent = '…'; setStatus(0, 'ئامادەکرن…', ''); setLog(''); stopClock(); $('#clock').textContent = '';
+  createPlayer(id);
+  try { history.replaceState(null, '', '?v=' + id); } catch { /* sandbox */ }
+
+  // Already running in the background?
+  if (runningJobs.has(id)) { const j = runningJobs.get(id); current.subs = j.subs; current.title = j.title; $('#videoTitle').textContent = j.title || id; renderTranscript(); return; }
+
+  const saved = store.get('job:' + id);
+  if (saved) {
+    current.subs = saved.subs || []; current.title = saved.title; $('#videoTitle').textContent = saved.title || id; renderTranscript();
+    if (saved.done) { setStatus(100, 'تەمام بوو ✓', 'done'); addRecent({ id, title: saved.title }); return; }
+  }
+  startJob(id, saved);
+}
+
+async function startJob(id, saved = null) {
+  setLog('🔎 زانیاریێن ڤیدیۆیێ دهێنە وەرگرتن…'); startClock();
+  const meta = await videoMeta(id);
+  setLog('🚀 دەستپێکرن — داخواز بۆ Gemini دچیت…');
+  const job = saved && !saved.done ? { ...saved, failed: [] } : { id, title: meta.title, duration: meta.duration, subs: [], doneWindows: [] };
+  if (!job.duration) job.duration = meta.duration;
+  if (!job.title) job.title = meta.title;
+  addRecent({ id, title: job.title }); renderRecent();
+  if (current.id === id) $('#videoTitle').textContent = job.title || id;
+  runningJobs.set(id, job); startClock();
+  let first = !job.subs.length;
+  try {
+    await Engine.run(job, {
+      onProgress: (p, t) => { if (current.id === id) setStatus(p, t, ''); },
+      onLog: t => { if (current.id === id) setLog(t); },
+      onPartial: () => {
+        if (current.id !== id) return;
+        current.subs = job.subs; renderTranscript();
+        if (first) { first = false; toast('ژێرنڤیس ئامادە بوو، دەستپێبکە ب تەماشەکرنێ ▶'); }
+      },
+      onSave: j => store.set('job:' + id, { id, title: j.title, duration: j.duration, subs: j.subs, doneWindows: j.doneWindows, language: j.language, context: j.context, done: !!j.done }),
+    });
+    if (current.id === id) {
+      current.subs = job.subs; renderTranscript();
+      setStatus(100, job.failed.length ? `تەمام بوو — ${job.failed.length} بەش نەهاتنە کرن (↻ بدە بۆ دووبارەکرنێ)` : 'تەمام بوو ✓', 'done');
+      if (job.failed.length) toast(friendlyError(job.failed[0].error), true);
+    }
+  } catch (e) {
+    if (current.id === id) { setStatus(0, 'خەلەتی', 'error'); setLog(friendlyError(e.message) + '\n\n— ' + String(e.message).slice(0, 220)); }
+    toast(friendlyError(e.message), true);
+  } finally { runningJobs.delete(id); renderRecent(); stopClock(); }
+}
+function friendlyError(m) {
+  m = String(m || '');
+  if (/API key|API_KEY|PERMISSION_DENIED|\b401\b|\b403\b/i.test(m)) return '🔑 کلیلا Gemini کار ناکەت — ل ڕێکخستنێ کلیلێ دووبارە کۆپی و پەیست بکە. (' + m.slice(0, 120) + ')';
+  if (/per[ _-]?day|PerDay|daily/i.test(m)) return '📅 سنوورێ بەلاش یێ ئەڤڕۆ ب دووماهی هات. سوبە دووبارە ↻ بدە، یان Billing ل AI Studio گرێدە.';
+  if (/limit:\s*0\b/i.test(m)) return '🆓 ڤێ کلیلێ چ مۆدێلەکا Gemini یا بەلاش نینە بۆ ڤی کاری. ل AI Studio بنێڕە (Rate limit) یان Billing گرێدە.';
+  if (/429|quota|RESOURCE_EXHAUSTED/i.test(m)) return '⏳ سنوورێ خولەکێ یێ بەلاش. ئەپ ب خۆ چاڤەڕێ دکەت و دووبارە هەول ددەت؛ ئەگەر ڕاوەستیا، پشتی 1-2 خولەکان ↻ بدە.';
+  if (/not found|not supported|404/i.test(m)) return '🤖 مۆدێلا Gemini نەهاتە دیتن. ل ڕێکخستنێ ل «مۆدێلا Gemini» بنڤیسە: gemini-flash-latest';
+  if (/private|unavailable|cannot be accessed|INVALID_ARGUMENT.*(video|file)/i.test(m)) return '🔒 Gemini نەشیا ڤی ڤیدیۆیی ڤەکەت. ڤیدیۆ دڤێت Public بیت (نە Private، نە Members-only، نە Live).';
+  if (/timeout/i.test(m)) return '🐢 Gemini گەلەک درەنگ بەرسڤ دا. ↻ بدە بۆ بەردەوامکرنێ ژ وی جهی یێ ڕاوەستیای.';
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return '📶 ئینتەرنێت نینە یان گرێدان قوت بوو.';
+  return m;
+}
+let clockT = null, clockStart = 0;
+function startClock() { clockStart = Date.now(); clearInterval(clockT); clockT = setInterval(() => { $('#clock').textContent = '⏱ ' + fmt((Date.now() - clockStart) / 1000); }, 1000); }
+function stopClock() { clearInterval(clockT); }
+function setLog(t) { $('#logText').textContent = t; }
+function setStatus(p, text, cls) {
+  $('#ringBar').style.strokeDashoffset = 100 - p; $('#ringText').textContent = p + '%';
+  $('#stageText').textContent = text; $('#jobStatus').className = 'job-status ' + cls;
+}
+
+// ---------- subtitle sync ----------
+function findIdx(t) {
+  const a = current.subs; let lo = 0, hi = a.length - 1, ans = -1;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (a[mid].start <= t) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
+  return ans >= 0 && t <= a[ans].end ? ans : -1;
+}
+function renderCurrent(force = false) {
+  if (!playerReady || !player.getCurrentTime) return;
+  const idx = findIdx(player.getCurrentTime() - delay);
+  if (idx === lastIdx && !force) return;
+  lastIdx = idx;
+  const s = current.subs[idx], ku = $('#subKu');
+  if (s) {
+    ku.innerHTML = (S.speaker && s.speaker ? `<span class="spk">${esc(s.speaker)}:</span>` : '') + esc(s.ku);
+    ku.classList.remove('pop'); void ku.offsetWidth; ku.classList.add('pop');
+    $('#subOrig').textContent = s.text;
+  } else { ku.textContent = ''; $('#subOrig').textContent = ''; }
+  $$('#trList li.now').forEach(li => li.classList.remove('now'));
+  const li = s && $(`#trList li[data-i="${idx}"]`);
+  if (li) { li.classList.add('now'); if (follow && !$('#trSearch').value) li.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+}
+let lastSave = 0;
+(function loop() {
+  renderCurrent();
+  if (playerReady && current.id && Date.now() - lastSave > 5000 && player.getPlayerState?.() === 1) { lastSave = Date.now(); store.set('pos:' + current.id, player.getCurrentTime()); }
+  requestAnimationFrame(loop);
+})();
+
+// ---------- transcript ----------
+function renderTranscript() {
+  const q = $('#trSearch').value.trim().toLowerCase();
+  $('#trList').innerHTML = current.subs.map((s, i) => (q && !(s.ku + ' ' + s.text).toLowerCase().includes(q)) ? '' :
+    `<li data-i="${i}"><time>${fmt(s.start)}</time>
+      <div><span class="ku">${esc(s.ku)}</span>${s.engine ? `<span class="eng">${esc(s.engine)}</span>` : ''}<span class="or">${esc(s.text)}</span></div>
+      <button class="edit" data-edit="${i}" title="دەستکاری">✏️</button></li>`).join('') || '<li class="empty">…</li>';
+  lastIdx = -2;
+}
+$('#trSearch').oninput = renderTranscript;
+$('#followToggle').onchange = e => follow = e.target.checked;
+$('#trList').onclick = e => {
+  const ed = e.target.closest('[data-edit]'); if (ed) return openEdit(+ed.dataset.edit);
+  const li = e.target.closest('li[data-i]');
+  if (li && playerReady) { player.seekTo(current.subs[+li.dataset.i].start + delay, true); player.playVideo(); }
+};
+function saveCurrent() {
+  const j = store.get('job:' + current.id); if (j) { j.subs = current.subs; store.set('job:' + current.id, j); }
+}
+
+// ---------- edit a line ----------
+let editIdx = -1;
+function openEdit(i) {
+  if (runningJobs.has(current.id)) return toast('چاڤەڕێ بکە هەتا وەرگێڕان تەمام دبیت');
+  editIdx = i; const s = current.subs[i];
+  $('#editOrig').textContent = s.text; $('#editText').value = s.ku; $('#editNote').value = '';
+  $('#editDlg').showModal();
+}
+$('#editDlg').addEventListener('close', async () => {
+  const action = $('#editDlg').returnValue, s = current.subs[editIdx];
+  if (!s || !action || action === 'cancel') return;
+  try {
+    if (action === 'save') { s.ku = $('#editText').value.trim(); s.engine = 'user'; }
+    else { toast('✨ AI کار دکەت…'); const r = await Engine.improveLine(s.text, s.ku, $('#editNote').value, action); s.ku = r.text; s.engine = r.engine; }
+    saveCurrent(); renderTranscript(); renderCurrent(true); toast('✓ هاتە گوهۆڕین');
+  } catch (e) { toast(friendlyError(e.message), true); }
+});
+
+// ---------- toolbar ----------
+function showDelay() { $('#delayVal').textContent = (delay > 0 ? '+' : '') + delay.toFixed(1) + 's'; }
+const shift = d => { delay = +(delay + d).toFixed(1); store.set('delay:' + current.id, delay); showDelay(); renderCurrent(true); };
+$('#delayMinus').onclick = () => shift(-0.5);
+$('#delayPlus').onclick = () => shift(0.5);
+$('#speedSel').onchange = e => playerReady && player.setPlaybackRate(+e.target.value);
+$('#toggleOrig').onclick = () => { S.dual = !S.dual; $('#s_dual').checked = S.dual; saveSettings(); };
+$('#dlSrt').onclick = e => {
+  e.preventDefault(); if (!current.subs.length) return toast('هێشتا ژێرنڤیس نینە');
+  const blob = new Blob(['﻿' + Engine.toSrt(current.subs)], { type: 'application/x-subrip' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${current.id}-badini.srt`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+$('#shareBtn').onclick = async () => {
+  const url = 'https://youtu.be/' + current.id;
+  try { if (navigator.share) await navigator.share({ title: current.title || 'Badini Subs', url }); else { await navigator.clipboard.writeText(url); toast('لینک هاتە کۆپیکرن'); } } catch { /* cancelled */ }
+};
+$('#redoBtn').onclick = () => {
+  if (!current.id || runningJobs.has(current.id)) return;
+  const j = store.get('job:' + current.id);
+  if (j && !j.done) { setStatus(0, 'بەردەوامکرن…', ''); startJob(current.id, j); return; } // only the missing parts
+  if (!confirm('هەمی ڤیدیۆیێ دووبارە وەرگێڕە؟')) return;
+  store.del('job:' + current.id); current.subs = []; renderTranscript(); startJob(current.id);
+};
+$('#fsBtn').onclick = async () => {
+  const st = $('#stage');
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else { await (st.requestFullscreen || st.webkitRequestFullscreen).call(st); await screen.orientation?.lock?.('landscape').catch(() => {}); }
+  } catch { toast('هەمی شاشە ل ڤی ئامیری کار ناکەت'); }
+};
+document.addEventListener('keydown', e => {
+  if (!playerReady || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  if (e.code === 'Space') { e.preventDefault(); player.getPlayerState() === 1 ? player.pauseVideo() : player.playVideo(); }
+  if (e.code === 'ArrowLeft') player.seekTo(player.getCurrentTime() + 5, true);
+  if (e.code === 'ArrowRight') player.seekTo(player.getCurrentTime() - 5, true);
+  if (e.key === 'f') $('#fsBtn').click();
+});
+
+// ---------- keep screen awake ----------
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && S.wake && 'wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.onrelease = () => wakeLock = null; }
+    if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch { /* not supported */ }
+}
+
+// ---------- motion-graphics particles ----------
+(function particles() {
+  const c = $('#particles'), ctx = c.getContext('2d'); let w, h, dots;
+  const resize = () => {
+    w = c.width = innerWidth * devicePixelRatio; h = c.height = innerHeight * devicePixelRatio;
+    dots = Array.from({ length: Math.min(70, Math.floor(innerWidth / 14)) }, () => ({ x: Math.random() * w, y: Math.random() * h,
+      r: (Math.random() * 1.8 + .4) * devicePixelRatio, vx: (Math.random() - .5) * .3, vy: -(Math.random() * .4 + .1), a: Math.random() * .6 + .2 }));
+  };
+  resize(); addEventListener('resize', resize);
+  (function draw() {
+    if (S.motion && !document.hidden) {
+      ctx.clearRect(0, 0, w, h);
+      for (const d of dots) {
+        d.x += d.vx; d.y += d.vy; if (d.y < -10) { d.y = h + 10; d.x = Math.random() * w; }
+        ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 6.283); ctx.fillStyle = `rgba(127,212,255,${d.a})`;
+        ctx.shadowColor = '#7fd4ff'; ctx.shadowBlur = 8; ctx.fill();
+      }
+    }
+    requestAnimationFrame(draw);
+  })();
+})();
+
+// ---------- start ----------
+bindSettings(); applySettings(); renderRecent(); setup();
+const qs = new URLSearchParams(location.search);
+const sharedId = videoIdFrom(qs.get('v') || qs.get('url') || qs.get('text') || '');
+if (sharedId && S.kGemini) openVideo(sharedId);
+})();
+
+</script>
+</body>
+</html>
