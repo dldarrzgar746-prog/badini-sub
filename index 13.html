@@ -1,0 +1,1863 @@
+<!doctype html>
+<!--
+=====================================================================
+ NOTE FOR GEMINI (please read first)
+=====================================================================
+This ONE file is a complete, tested app: "Badini Subs".
+It shows any YouTube video with Kurdish BADINI subtitles (Duhok / Amedi dialect).
+The owner speaks only Kurdish Badini - please answer him in Badini.
+
+How it works (no server needed, everything runs on the phone):
+ - User pastes a YouTube link (or shares it from the YouTube app, or searches if a YouTube key is set).
+ - Gemini API listens to the video (YouTube URL sent directly as fileData + videoMetadata offsets,
+   2-minute windows, 2 at a time, holes re-checked) and writes the original transcript with timings.
+ - Gemini translates every line into Badini (Claude / ChatGPT are automatic backups if their keys are set).
+ - Subtitles appear over the YouTube player in sync, while the rest is still being translated.
+ - Settings: subtitle font, size, color, background, outline, position, bold, dual language, speaker name.
+ - API keys are NOT inside the code. On first launch the app asks for the Gemini key once and
+   saves it on the device (localStorage). Never hard-code keys.
+
+What the owner wants from you:
+ 1. Turn this file into an Android app (APK) WITHOUT changing the design (transparent blue,
+    motion graphics, right-to-left Kurdish UI). Suggested: Capacitor with this file as www/index.html,
+    or a WebView app. The WebView must allow JavaScript, localStorage (DOM storage), fullscreen,
+    and the YouTube iframe (serve the page from https://localhost via Capacitor, not file://, otherwise
+    YouTube may refuse to play). Add an intent-filter for ACTION_SEND text/plain so YouTube links can be
+    shared into the app (pass the shared text as ?text=... to the page).
+ 2. Keep the JSON formats and prompts as they are. If the owner says some words are Sorani or wrong,
+    improve the Badini rules/examples in BADINI_STYLE (inside the script).
+ 3. If Google renames the Gemini model, the owner can change it in Settings > "Gemini model".
+=====================================================================
+-->
+
+<html lang="ku" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#061a3a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Badini Subs">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>ژێرنڤیسا بادینی</title>
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj4KICA8ZGVmcz4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iYmciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMwZDNhOGEiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwMjBiMWYiLz48L2xpbmVhckdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJmZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzdmZDRmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzJmNmJmZiIvPjwvbGluZWFyR3JhZGllbnQ+CiAgPC9kZWZzPgogIDxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iMTEyIiBmaWxsPSJ1cmwoI2JnKSIvPgogIDxyZWN0IHg9Ijc2IiB5PSIxMTAiIHdpZHRoPSIzNjAiIGhlaWdodD0iMjUwIiByeD0iNjAiIGZpbGw9Im5vbmUiIHN0cm9rZT0idXJsKCNmZykiIHN0cm9rZS13aWR0aD0iMjYiLz4KICA8cGF0aCBkPSJNMjIwIDE3NSBMMzIwIDIzNSBMMjIwIDI5NSBaIiBmaWxsPSJ1cmwoI2ZnKSIvPgogIDxyZWN0IHg9IjEzNiIgeT0iMzkyIiB3aWR0aD0iMjQwIiBoZWlnaHQ9IjI2IiByeD0iMTMiIGZpbGw9IiM3ZmQ0ZmYiLz4KPC9zdmc+Cg==" type="image/svg+xml">
+<link rel="apple-touch-icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIj4KICA8ZGVmcz4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0iYmciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAiIHN0b3AtY29sb3I9IiMwZDNhOGEiLz48c3RvcCBvZmZzZXQ9IjEiIHN0b3AtY29sb3I9IiMwMjBiMWYiLz48L2xpbmVhckdyYWRpZW50PgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJmZyIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzdmZDRmZiIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzJmNmJmZiIvPjwvbGluZWFyR3JhZGllbnQ+CiAgPC9kZWZzPgogIDxyZWN0IHdpZHRoPSI1MTIiIGhlaWdodD0iNTEyIiByeD0iMTEyIiBmaWxsPSJ1cmwoI2JnKSIvPgogIDxyZWN0IHg9Ijc2IiB5PSIxMTAiIHdpZHRoPSIzNjAiIGhlaWdodD0iMjUwIiByeD0iNjAiIGZpbGw9Im5vbmUiIHN0cm9rZT0idXJsKCNmZykiIHN0cm9rZS13aWR0aD0iMjYiLz4KICA8cGF0aCBkPSJNMjIwIDE3NSBMMzIwIDIzNSBMMjIwIDI5NSBaIiBmaWxsPSJ1cmwoI2ZnKSIvPgogIDxyZWN0IHg9IjEzNiIgeT0iMzkyIiB3aWR0aD0iMjQwIiBoZWlnaHQ9IjI2IiByeD0iMTMiIGZpbGw9IiM3ZmQ0ZmYiLz4KPC9zdmc+Cg==">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;600;800&family=Noto+Kufi+Arabic:wght@400;700&family=Noto+Naskh+Arabic:wght@400;700&family=Noto+Sans+Arabic:wght@400;700&family=Lateef:wght@400;700&family=Cairo:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* Badini Subs — transparent blue, motion-graphics style */
+:root{
+  --bg-0:#020b1f; --bg-1:#061a3a; --blue:#2f8bff; --cyan:#7fd4ff; --deep:#1442b8;
+  --glass:rgba(70,150,255,.10); --glass-2:rgba(120,190,255,.16); --stroke:rgba(150,210,255,.22);
+  --text:#eaf4ff; --muted:#9fbfe6; --danger:#ff6b8a; --ok:#5df2c0;
+  --radius:20px; --ease:cubic-bezier(.2,.8,.2,1);
+  /* subtitle style (changed from Settings) */
+  --sub-font:'Vazirmatn'; --sub-size:28px; --sub-color:#ffffff; --sub-bg:rgba(4,20,50,.55);
+  --sub-outline:2px; --sub-pos:8%; --sub-weight:700;
+  --ui-font:'Vazirmatn','Noto Kufi Arabic',system-ui,sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;min-height:100%;background:var(--bg-0);color:var(--text);font-family:var(--ui-font)}
+body{padding-bottom:calc(84px + env(safe-area-inset-bottom));overflow-x:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+.hidden{display:none!important}
+
+/* ---------- animated background ---------- */
+.bg{position:fixed;inset:0;z-index:-1;overflow:hidden;
+  background:radial-gradient(1200px 700px at 80% -10%,#0d3a8a 0%,transparent 60%),
+             radial-gradient(900px 600px at -10% 110%,#0a2f73 0%,transparent 60%),
+             linear-gradient(180deg,var(--bg-1),var(--bg-0))}
+.blob{position:absolute;border-radius:50%;filter:blur(60px);opacity:.55;mix-blend-mode:screen;animation:float 18s var(--ease) infinite alternate}
+.b1{width:46vmax;height:46vmax;background:#1f6bff;top:-12vmax;right:-10vmax}
+.b2{width:34vmax;height:34vmax;background:#22c4ff;bottom:-10vmax;left:-8vmax;animation-duration:22s}
+.b3{width:24vmax;height:24vmax;background:#6a5cff;top:40%;left:45%;animation-duration:26s;opacity:.35}
+@keyframes float{0%{transform:translate(0,0) scale(1)}50%{transform:translate(-6vmax,4vmax) scale(1.12)}100%{transform:translate(4vmax,-3vmax) scale(.95)}}
+.grid{position:absolute;inset:-50%;background-image:linear-gradient(rgba(127,212,255,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(127,212,255,.06) 1px,transparent 1px);
+  background-size:48px 48px;transform:perspective(600px) rotateX(60deg);animation:gridmove 12s linear infinite;mask-image:linear-gradient(transparent,#000 60%)}
+@keyframes gridmove{to{background-position:0 48px}}
+#particles{position:absolute;inset:0;width:100%;height:100%}
+body.no-motion .blob,body.no-motion .grid{animation:none}
+body.no-motion #particles{display:none}
+
+/* ---------- glass ---------- */
+.glass{background:linear-gradient(135deg,var(--glass-2),var(--glass));border:1px solid var(--stroke);
+  backdrop-filter:blur(18px) saturate(140%);-webkit-backdrop-filter:blur(18px) saturate(140%);
+  border-radius:var(--radius);box-shadow:0 10px 40px rgba(0,20,80,.35),inset 0 1px 0 rgba(255,255,255,.08)}
+
+/* ---------- top bar ---------- */
+.topbar{position:sticky;top:0;z-index:20;margin:10px 12px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding-top:calc(10px + env(safe-area-inset-top))}
+.brand{display:flex;align-items:center;gap:10px}
+.brand h1{margin:0;font-size:1.1rem;font-weight:800;background:linear-gradient(90deg,#fff,var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand small{color:var(--muted);font-size:.72rem}
+.logo{width:40px;height:40px;filter:drop-shadow(0 0 10px rgba(80,170,255,.7))}
+.logo-play{transform-origin:34px 30px;animation:pulse 2.4s var(--ease) infinite}
+.logo-line{animation:typing 2.4s steps(12) infinite}
+@keyframes pulse{50%{transform:scale(1.15)}}
+@keyframes typing{0%{width:0}60%,100%{width:36px}}
+.engines{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+.engines span{font-size:.65rem;padding:3px 7px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid var(--stroke);color:var(--muted)}
+.engines span.on{color:var(--ok);border-color:rgba(93,242,192,.4);box-shadow:0 0 10px rgba(93,242,192,.25)}
+
+main{max-width:1100px;margin:0 auto;padding:0 12px}
+.view{display:none}
+.view.active{display:block;animation:viewIn .5s var(--ease)}
+@keyframes viewIn{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+.reveal{animation:viewIn .7s var(--ease) both}
+
+/* ---------- home ---------- */
+.hero{padding:22px 16px;margin-top:6px;text-align:center;position:relative;overflow:hidden}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(127,212,255,.12) 50%,transparent 70%);
+  transform:translateX(-100%);animation:shine 5s infinite}
+@keyframes shine{60%,100%{transform:translateX(100%)}}
+.hero h2{margin:0 0 14px;font-size:1.25rem}
+.hint{color:var(--muted);margin:14px 0 8px;font-size:.9rem}
+.linkbox{display:flex;gap:8px;position:relative;z-index:1}
+.linkbox input{flex:1;min-width:0;padding:14px 16px;border-radius:14px;border:1px solid var(--stroke);background:rgba(2,15,40,.55);outline:none;transition:.25s}
+.linkbox input:focus{border-color:var(--cyan);box-shadow:0 0 0 4px rgba(127,212,255,.15)}
+
+.btn{border:1px solid var(--stroke);background:rgba(120,190,255,.12);padding:12px 16px;border-radius:14px;cursor:pointer;white-space:nowrap;transition:transform .2s var(--ease),background .2s,box-shadow .2s}
+.btn:hover{background:rgba(120,190,255,.22)} .btn:active{transform:scale(.96)}
+.btn.primary{background:linear-gradient(135deg,var(--blue),var(--deep));border-color:transparent;font-weight:700}
+.btn.ghost{background:transparent}
+.glow{box-shadow:0 0 0 0 rgba(47,139,255,.6);animation:glow 2.6s infinite}
+@keyframes glow{70%{box-shadow:0 0 0 14px rgba(47,139,255,0)}100%{box-shadow:0 0 0 0 rgba(47,139,255,0)}}
+.icon-btn{border:1px solid var(--stroke);background:rgba(120,190,255,.1);border-radius:12px;width:48px;cursor:pointer}
+.icon-btn.small{width:38px;height:38px}
+
+.section-title{margin:22px 4px 10px;font-size:1.05rem;color:var(--cyan)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-top:12px}
+.card{overflow:hidden;cursor:pointer;transition:transform .3s var(--ease),box-shadow .3s;animation:viewIn .5s var(--ease) both}
+.card:hover{transform:translateY(-4px);box-shadow:0 16px 40px rgba(20,90,255,.35)}
+.card img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
+.card .meta{padding:10px 12px}
+.card .meta b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:.9rem;line-height:1.5}
+.card .meta small{color:var(--muted)}
+.badge{display:inline-block;font-size:.7rem;padding:2px 8px;border-radius:99px;background:rgba(93,242,192,.15);color:var(--ok);margin-top:4px}
+.empty{color:var(--muted);text-align:center;padding:20px}
+
+/* ---------- player ---------- */
+.player-wrap{padding:10px;margin-top:6px}
+.stage{position:relative;width:100%;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#000}
+.stage iframe,#ytPlayer{position:absolute;inset:0;width:100%;height:100%}
+.stage:fullscreen{border-radius:0;aspect-ratio:auto;width:100vw;height:100vh}
+.stage-controls{position:absolute;top:8px;left:8px;z-index:6;opacity:.75}
+.stage-controls .icon-btn{background:rgba(0,0,0,.45);color:#fff}
+
+.sub-overlay{position:absolute;left:4%;right:4%;bottom:var(--sub-pos);z-index:5;pointer-events:none;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px}
+.sub-overlay.static{position:relative;left:auto;right:auto;bottom:auto}
+.sub-ku,.sub-orig{display:inline-block;max-width:100%;padding:.15em .55em;border-radius:.35em;background:var(--sub-bg);
+  font-family:var(--sub-font),var(--ui-font);color:var(--sub-color);font-weight:var(--sub-weight);line-height:1.55;
+  text-shadow:0 0 var(--sub-outline) #000,0 0 var(--sub-outline) #000,0 0 calc(var(--sub-outline)*2) #000;
+  transition:opacity .18s;white-space:pre-line}
+.sub-ku{font-size:var(--sub-size);direction:rtl;unicode-bidi:plaintext}
+.sub-orig{font-size:calc(var(--sub-size)*.62);opacity:.85;direction:auto}
+.sub-ku:empty,.sub-orig:empty{opacity:0;padding:0}
+.sub-ku .spk{color:var(--cyan);font-size:.7em;margin-inline-end:.3em}
+.stage:fullscreen .sub-ku{font-size:calc(var(--sub-size)*1.5)}
+.stage:fullscreen .sub-orig{font-size:calc(var(--sub-size)*.9)}
+/* v5 full screen for iPhone (no native full screen there) */
+.stage.pfs{position:fixed;top:0;left:0;z-index:1000;border-radius:0;aspect-ratio:auto;transform-origin:0 0;margin:0}
+body.pfs-on{overflow:hidden;touch-action:none}
+body.pfs-on .topbar,body.pfs-on .tabbar{display:none}
+body.pfs-on .glass{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+body.pfs-on .view.active{animation:none}
+.fs-only{display:none}
+.stage.pfs .fs-only,.stage:fullscreen .fs-only{display:inline-flex}
+.stage.pfs .stage-controls,.stage:fullscreen .stage-controls{display:flex;gap:8px;top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left))}
+.stage.pfs .sub-ku{font-size:calc(var(--sub-size)*1.35)}
+.stage.pfs .sub-orig{font-size:calc(var(--sub-size)*.85)}
+.sub-ku.pop{animation:subpop .25s var(--ease)}
+/* v5 subtitle animations (chosen in settings) */
+.sub-ku[data-anim=none].pop{animation:none}
+.sub-ku[data-anim=pop].pop{animation:subzoom .38s cubic-bezier(.2,1.6,.4,1)}
+@keyframes subzoom{0%{transform:scale(.55);opacity:0}70%{transform:scale(1.07);opacity:1}100%{transform:scale(1)}}
+.sub-ku[data-anim=glow].pop{animation:subglow .7s ease-out}
+@keyframes subglow{0%{opacity:0;filter:blur(6px);box-shadow:0 0 0 rgba(127,212,255,0)}45%{opacity:1;filter:blur(0);box-shadow:0 0 28px rgba(127,212,255,.75)}100%{box-shadow:0 0 0 rgba(127,212,255,0)}}
+.sub-ku[data-anim=slide].pop{animation:subslide .35s var(--ease)}
+@keyframes subslide{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
+.sub-ku[data-anim=karaoke].pop,.sub-ku[data-anim=words].pop{animation:subpop .2s var(--ease)}
+.sub-ku .w{display:inline-block;transition:color .15s,opacity .18s,transform .18s,text-shadow .15s}
+.sub-ku[data-anim=karaoke] .w{opacity:.62}
+.sub-ku[data-anim=karaoke] .w.on{opacity:1;color:var(--sub-color);text-shadow:0 0 var(--sub-outline) #000,0 0 10px rgba(127,212,255,.95),0 0 18px rgba(47,139,255,.8)}
+.sub-ku[data-anim=words] .w{opacity:0;transform:translateY(.35em) scale(.9)}
+.sub-ku[data-anim=words] .w.on{opacity:1;transform:none}
+body.no-motion .sub-ku.pop{animation:none}
+@keyframes subpop{from{transform:translateY(6px);opacity:.3}to{transform:none;opacity:1}}
+
+.job-status{display:flex;align-items:center;gap:14px;padding:12px 6px 4px}
+.ring{position:relative;width:62px;height:62px;flex:none}
+.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:3.2}
+.ring .track{stroke:rgba(255,255,255,.1)}
+.ring .bar{stroke:url(#lg);stroke:var(--cyan);stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset .6s var(--ease);filter:drop-shadow(0 0 6px var(--cyan))}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:.8rem}
+.status-text{display:flex;flex-direction:column;gap:3px;min-width:0}
+.status-text strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status-text span{color:var(--muted);font-size:.85rem}
+.wave{display:flex;gap:3px;height:16px;align-items:flex-end}
+.wave i{width:4px;background:var(--cyan);border-radius:2px;animation:wave 1s ease-in-out infinite}
+.wave i:nth-child(2){animation-delay:.1s}.wave i:nth-child(3){animation-delay:.2s}.wave i:nth-child(4){animation-delay:.3s}
+.wave i:nth-child(5){animation-delay:.4s}.wave i:nth-child(6){animation-delay:.5s}.wave i:nth-child(7){animation-delay:.6s}
+@keyframes wave{0%,100%{height:3px}50%{height:16px}}
+.job-status.done .wave{display:none}
+.job-status.error span{color:var(--danger)}
+
+.toolbar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 4px 2px}
+.chip{border:1px solid var(--stroke);background:rgba(120,190,255,.1);padding:7px 11px;border-radius:99px;font-size:.82rem;cursor:pointer;text-decoration:none;color:var(--text)}
+.chip.num{direction:ltr;unicode-bidi:isolate}
+.chip.ghost{background:transparent;cursor:default}
+.chip.danger{color:var(--danger)}
+.chip.on{background:linear-gradient(135deg,var(--blue),var(--deep));border-color:transparent}
+select.chip{appearance:none;padding-inline:12px}
+select option{background:#061a3a}
+
+.transcript{margin-top:12px;padding:12px}
+.transcript-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.transcript-head h3{margin:0;font-size:1rem}
+.transcript-head input{flex:1;min-width:140px;padding:9px 12px;border-radius:12px;border:1px solid var(--stroke);background:rgba(2,15,40,.5)}
+#trList{list-style:none;margin:10px 0 0;padding:0;max-height:52vh;overflow:auto;scroll-behavior:smooth}
+#trList li{display:grid;grid-template-columns:auto 1fr auto;gap:10px;padding:9px 8px;border-radius:12px;cursor:pointer;transition:background .2s;animation:viewIn .35s var(--ease) both}
+#trList li:hover{background:rgba(120,190,255,.08)}
+#trList li.now{background:linear-gradient(90deg,rgba(47,139,255,.28),rgba(47,139,255,.05));box-shadow:inset -3px 0 0 var(--cyan)}
+#trList time{color:var(--cyan);font-size:.75rem;direction:ltr;padding-top:3px}
+#trList .ku{font-size:1rem;line-height:1.6}
+#trList .or{color:var(--muted);font-size:.8rem;display:block;direction:auto}
+#trList .edit{opacity:.5;border:0;background:none;cursor:pointer}
+#trList .edit:hover{opacity:1}
+#trList .eng{font-size:.6rem;color:var(--muted);border:1px solid var(--stroke);border-radius:6px;padding:0 4px;margin-inline-start:6px}
+
+/* ---------- settings ---------- */
+.settings-card{padding:16px;margin-bottom:14px;display:flex;flex-direction:column;gap:14px}
+.settings-card h3{margin:0;color:var(--cyan)}
+.settings-card label{display:flex;flex-direction:column;gap:6px;font-size:.92rem}
+.settings-card label.row{flex-direction:row;justify-content:space-between;align-items:center}
+.settings-card select,.settings-card input[type=url],.settings-card input[type=password]{padding:11px;border-radius:12px;border:1px solid var(--stroke);background:rgba(2,15,40,.55)}
+input[type=range]{accent-color:var(--cyan);width:100%}
+input[type=color]{width:52px;height:34px;border:1px solid var(--stroke);border-radius:10px;background:none;padding:2px}
+.preview{border-radius:14px;padding:30px 10px;background:linear-gradient(135deg,#334,#123 60%,#0a1630),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Ccircle cx='20' cy='20' r='1' fill='%23ffffff22'/%3E%3C/svg%3E")}
+.swatches{display:flex;gap:8px;flex-wrap:wrap}
+.swatches button{width:30px;height:30px;border-radius:50%;border:2px solid rgba(255,255,255,.3);cursor:pointer}
+.switch{position:relative;display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.switch input{position:absolute;opacity:0}
+.switch span{width:44px;height:24px;border-radius:99px;background:rgba(255,255,255,.15);position:relative;transition:.25s;flex:none}
+.switch span::after{content:"";position:absolute;top:3px;right:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.25s var(--ease)}
+.switch input:checked+span{background:var(--blue)}
+.switch input:checked+span::after{right:23px}
+
+/* ---------- tab bar ---------- */
+.tabbar{position:fixed;bottom:10px;left:12px;right:12px;z-index:30;display:flex;justify-content:space-around;padding:6px;margin-bottom:env(safe-area-inset-bottom);max-width:600px;margin-inline:auto}
+.tabbar button{flex:1;border:0;background:none;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:.72rem;padding:6px 0;border-radius:14px;cursor:pointer;transition:.25s var(--ease)}
+.tabbar button span{font-size:1.15rem}
+.tabbar button.active{color:#fff;background:linear-gradient(135deg,rgba(47,139,255,.45),rgba(20,66,184,.35));box-shadow:0 0 18px rgba(47,139,255,.35)}
+
+/* ---------- dialog + toast ---------- */
+dialog{color:var(--text);max-width:520px;width:calc(100% - 24px);padding:18px}
+dialog::backdrop{background:rgba(0,8,25,.65);backdrop-filter:blur(4px)}
+dialog h3{margin-top:0}
+dialog .orig{color:var(--muted)}
+dialog textarea,dialog input{width:100%;padding:11px;border-radius:12px;border:1px solid var(--stroke);background:rgba(2,15,40,.6);margin-bottom:10px;font-size:1.05rem}
+.dlg-actions{display:flex;flex-wrap:wrap;gap:6px}
+.toast{position:fixed;bottom:96px;left:50%;transform:translate(-50%,30px);opacity:0;z-index:50;padding:12px 18px;border-radius:14px;
+  background:rgba(10,40,100,.9);border:1px solid var(--stroke);transition:.35s var(--ease);max-width:90vw;text-align:center;pointer-events:none}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.err{background:rgba(110,20,50,.92)}
+
+@media (min-width:900px){
+  #view-player.active{display:grid;grid-template-columns:1.6fr 1fr;gap:14px;align-items:start}
+  .transcript{margin-top:6px}
+  #trList{max-height:70vh}
+}
+@media (max-width:520px){
+  .brand small{display:none}
+  .linkbox{flex-wrap:wrap}
+  .linkbox input{flex-basis:100%}
+  .engines span:not(.on){display:none}
+  .linkbox .btn{flex:1}
+}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* standalone additions */
+.note{color:var(--muted);font-size:.82rem;margin:0}
+.note a{color:var(--cyan)}
+.req{color:var(--cyan);font-weight:400;font-size:.8rem}
+.settings-card input[type=text]{padding:11px;border-radius:12px;border:1px solid var(--stroke);background:rgba(2,15,40,.55)}
+.setup-logo{font-size:2.6rem;text-align:center;animation:pulse 2.4s var(--ease) infinite}
+#setupDlg h3{text-align:center}
+#setupDlg p{line-height:1.7}
+
+.log{color:var(--cyan);font-size:.78rem;line-height:1.5;opacity:.9;white-space:normal}
+.job-status.error .log{color:#ffb3c7}
+.num{direction:ltr;unicode-bidi:isolate}
+.job-status.error .wave{display:none}
+.ver-tag{font-size:.6rem;padding:1px 6px;border-radius:99px;background:rgba(127,212,255,.18);color:var(--cyan);-webkit-text-fill-color:var(--cyan);vertical-align:middle}
+#logText{white-space:pre-line}
+
+</style>
+</head>
+<body>
+
+<!-- Moving blue background (motion graphics) -->
+<div class="bg" aria-hidden="true">
+  <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
+  <span class="grid"></span>
+  <canvas id="particles"></canvas>
+</div>
+
+<header class="topbar glass">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+      <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#7fd4ff"/><stop offset="1" stop-color="#2f6bff"/></linearGradient></defs>
+      <rect x="4" y="10" width="56" height="40" rx="12" fill="none" stroke="url(#lg)" stroke-width="4"/>
+      <path class="logo-play" d="M27 21 L42 30 L27 39 Z" fill="url(#lg)"/>
+      <rect class="logo-line l1" x="14" y="54" width="36" height="4" rx="2" fill="#7fd4ff"/>
+    </svg>
+    <div>
+      <h1>ژێرنڤیسا بادینی <span class="ver-tag">v9</span></h1>
+      <small>هەر ڤیدیۆیەک، ب بادینیا دهۆک و ئامێدیێ · <b class="ver">v9</b></small>
+    </div>
+  </div>
+  <div class="engines" id="engines" title="AI یێن گرێدای"></div>
+</header>
+
+<main id="app">
+
+  <!-- HOME -->
+  <section class="view active" id="view-home">
+    <div class="hero glass reveal">
+      <h2>لینکێ ڤیدیۆیێ یوتیوبێ ل ڤێرە دانە</h2>
+      <form id="linkForm" class="linkbox">
+        <input id="linkInput" type="url" inputmode="url" placeholder="https://youtube.com/watch?v=…" autocomplete="off" dir="ltr">
+        <button type="button" id="pasteBtn" class="icon-btn" title="پەیست">📋</button>
+        <button type="submit" class="btn primary glow">دەستپێبکە</button>
+      </form>
+      <p class="hint">یان ل ناڤ یوتیوبێ بگەڕێ 👇</p>
+      <form id="searchForm" class="linkbox">
+        <input id="searchInput" type="search" placeholder="بگەڕێ… (بۆ نموونە: دادگەها سەددامی)" autocomplete="off">
+        <button type="submit" class="btn">🔍 بگەڕێ</button>
+      </form>
+    </div>
+
+    <div id="searchResults" class="cards"></div>
+    <button id="moreResults" class="btn ghost hidden">زێدەتر</button>
+
+    <h3 class="section-title reveal">دووماهیک ڤیدیۆ</h3>
+    <div id="recent" class="cards"></div>
+  </section>
+
+  <!-- PLAYER -->
+  <section class="view" id="view-player">
+    <div class="player-wrap glass">
+      <div id="stage" class="stage">
+        <div id="ytPlayer"></div>
+        <div id="subOverlay" class="sub-overlay"><div class="sub-orig" id="subOrig"></div><div class="sub-ku" id="subKu"></div></div>
+        <div class="stage-controls">
+          <button id="fsBtn" class="icon-btn small" title="هەمی شاشە">⛶</button>
+          <button id="fsRot" class="icon-btn small fs-only" title="زڤڕاندن">⟳</button>
+          <button id="fsExit" class="icon-btn small fs-only" title="دەرکەفتن">✕</button>
+        </div>
+      </div>
+
+      <div class="job-status" id="jobStatus">
+        <div class="ring"><svg viewBox="0 0 36 36"><circle class="track" cx="18" cy="18" r="15.9"/><circle id="ringBar" class="bar" cx="18" cy="18" r="15.9"/></svg><b id="ringText">0%</b></div>
+        <div class="status-text">
+          <strong id="videoTitle">…</strong>
+          <span id="stageText">ئامادەکرن…</span>
+          <small id="logText" class="log"></small>
+          <small id="clock" class="log num"></small>
+          <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <button class="chip num" id="delayMinus" title="ژێرنڤیس زووتر">−0.5s</button>
+        <span class="chip ghost num" id="delayVal">0.0s</span>
+        <button class="chip num" id="delayPlus" title="ژێرنڤیس درەنگتر">+0.5s</button>
+        <select class="chip num" id="speedSel" title="لەزاتیا ڤیدیۆیێ">
+          <option value="0.5">0.5×</option><option value="0.75">0.75×</option>
+          <option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option>
+        </select>
+        <button class="chip" id="toggleOrig">زمانێ ئەسلی</button>
+        <a class="chip" id="dlSrt" download>⬇ SRT</a>
+        <button class="chip" id="shareBtn">↗ پارڤەکرن</button>
+        <button class="chip danger" id="redoBtn" title="دووبارە وەرگێڕان">↻</button>
+      </div>
+    </div>
+
+    <div class="transcript glass">
+      <div class="transcript-head">
+        <h3>هەمی ئاخفتن</h3>
+        <input id="trSearch" type="search" placeholder="ل ناڤ ئاخفتنێ بگەڕێ…">
+        <label class="switch"><input type="checkbox" id="followToggle" checked><span></span> دویڤچوون</label>
+      </div>
+      <ol id="trList"></ol>
+    </div>
+  </section>
+
+  <!-- HISTORY -->
+  <section class="view" id="view-history">
+    <h2 class="section-title">مێژوو</h2>
+    <div id="historyList" class="cards"></div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="view" id="view-settings">
+    <h2 class="section-title">ڕێکخستن</h2>
+
+    <div class="glass settings-card">
+      <h3>شێوازێ ژێرنڤیسێ</h3>
+      <div class="preview" id="preview">
+        <div class="sub-overlay static"><div class="sub-orig">ماذا تريد مني؟</div><div class="sub-ku">تە چ ژ من دڤێت؟</div></div>
+      </div>
+
+      <label>جۆرێ نڤیسینێ (فۆنت)
+        <select id="s_font">
+          <option value="Vazirmatn">Vazirmatn</option>
+          <option value="Noto Kufi Arabic">Noto Kufi</option>
+          <option value="Noto Naskh Arabic">Noto Naskh</option>
+          <option value="Noto Sans Arabic">Noto Sans</option>
+          <option value="Cairo">Cairo</option>
+          <option value="Lateef">Lateef</option>
+        </select>
+      </label>
+      <label>مەزناهی: <b id="s_size_v"></b>
+        <input type="range" id="s_size" min="14" max="64" step="1">
+      </label>
+      <label class="row">ڕەنگێ نڤیسینێ <input type="color" id="s_color"></label>
+      <div class="swatches" id="colorSwatches"></div>
+      <label class="row">ڕەنگێ پاشبنەمایێ <input type="color" id="s_bg"></label>
+      <label>شەفافیا پاشبنەمایێ: <b id="s_bgop_v"></b>
+        <input type="range" id="s_bgop" min="0" max="100" step="5">
+      </label>
+      <label>هێڵا دەوروبەر (Outline): <b id="s_outline_v"></b>
+        <input type="range" id="s_outline" min="0" max="6" step="0.5">
+      </label>
+      <label>جهـ (ژ بنی): <b id="s_pos_v"></b>
+        <input type="range" id="s_pos" min="2" max="80" step="1">
+      </label>
+      <label class="row">نڤیسینا ستویر (Bold) <span class="switch"><input type="checkbox" id="s_bold"><span></span></span></label>
+      <label class="row">زمانێ ئەسلی ژی نیشان بدە <span class="switch"><input type="checkbox" id="s_dual"><span></span></span></label>
+      <label class="row">ناڤێ ئاخفتنکەری نیشان بدە <span class="switch"><input type="checkbox" id="s_speaker"><span></span></span></label>
+      <label>جۆرێ لڤینا ژێرنڤیسێ (ئەنیمەیشن)
+        <select id="s_anim">
+          <option value="classic">کلاسیک (وەکی بەری)</option>
+          <option value="karaoke">کاراوکێ — پەیڤ دگەل دەنگی ڕۆن دبن</option>
+          <option value="words">پەیڤ ب پەیڤ — دگەل ئاخفتنێ دهێن</option>
+          <option value="pop">پۆپ — ب هێز دهێتە دەر</option>
+          <option value="glow">ڕۆناهی — نەرم و ب تیشک</option>
+          <option value="slide">خزین — ژ لایەکی دهێت</option>
+          <option value="none">بێ لڤین</option>
+        </select>
+      </label>
+      <button class="btn ghost" id="resetStyle">ڤەگەڕاندنا ڕێکخستنێن ئێکەم</button>
+    </div>
+
+    <div class="glass settings-card">
+      <h3>کلیلێن AI (API Keys)</h3>
+      <p class="note">کلیل تنێ ل سەر ڤی مۆبایلی دهێنە پاراستن و بۆ چ کەسان ناهێنە فرێکرن.</p>
+      <label>Gemini API Key <b class="req">(پێتڤییە)</b>
+        <input id="s_kGemini" type="password" dir="ltr" placeholder="AIza…" autocomplete="off">
+      </label>
+      <label>Claude API Key (نەپێتڤی — یاریدەدەر)
+        <input id="s_kClaude" type="password" dir="ltr" placeholder="sk-ant-…" autocomplete="off">
+      </label>
+      <label>ChatGPT API Key (نەپێتڤی — یاریدەدەر)
+        <input id="s_kOpenai" type="password" dir="ltr" placeholder="sk-…" autocomplete="off">
+      </label>
+      <label>YouTube API Key (نەپێتڤی — بۆ گەڕیانێ ل ناڤ ئەپێ)
+        <input id="s_kYoutube" type="password" dir="ltr" placeholder="AIza…" autocomplete="off">
+      </label>
+      <label class="row">پشتڕاستکرنا ژبیرنەکرنا گۆتنان (هەر بەشەک چەند جاران دهێتە گوهداریکرن)
+        <select id="s_verify"><option value="0">بهێز (ئاسایی) — نێزیکی 8 دەمژمێران ل ڕۆژێ</option><option value="1">زێدە پشکنین — 2 جاران</option><option value="2">گەلەک زێدە — 3 جاران (کێمتر ڤیدیۆ)</option></select></label>
+      <label class="row">AIیەکا دووێ وەرگێڕانێ پشکنیت (هێدیتر، باشتر)
+        <select id="s_review"><option value="">نە</option><option value="claude">Claude</option><option value="openai">ChatGPT</option><option value="gemini">Gemini</option></select>
+      </label>
+      <label>مۆدێلا Gemini
+        <input id="s_gModel" type="text" dir="ltr">
+      </label>
+      <button class="btn" id="testKeys">🔌 تاقیکرنا کلیلان</button>
+    </div>
+
+    <div class="glass settings-card">
+      <h3>ئەپ</h3>
+      <label class="row">شاشە ڤەناکەڤیت دەمێ تەماشەکرنێ <span class="switch"><input type="checkbox" id="s_wake"><span></span></span></label>
+      <label class="row">ئەنیمەیشن (موشن) <span class="switch"><input type="checkbox" id="s_motion"><span></span></span></label>
+      <button class="btn ghost" id="clearLocal">پاقژکرنا مێژوویا ل سەر مۆبایلێ</button>
+    </div>
+  </section>
+</main>
+
+<nav class="tabbar glass">
+  <button data-view="home" class="active"><span>🏠</span>دەستپێک</button>
+  <button data-view="player"><span>▶</span>تەماشەکرن</button>
+  <button data-view="history"><span>🕘</span>مێژوو</button>
+  <button data-view="settings"><span>⚙</span>ڕێکخستن</button>
+</nav>
+
+<!-- Edit-line dialog -->
+<dialog id="editDlg" class="glass">
+  <form method="dialog">
+    <h3>دەستکاریکرنا ڤێ هێلێ</h3>
+    <p class="orig" id="editOrig" dir="auto"></p>
+    <textarea id="editText" rows="3"></textarea>
+    <input id="editNote" placeholder="داخوازا تە ژ AI (نەپێتڤی): بۆ نموونە «کورتتر بکە»">
+    <div class="dlg-actions">
+      <button value="save" class="btn primary">پاشەکەفت</button>
+      <button value="gemini" class="btn">✨ جیمنای باشتر بکەت</button>
+      <button value="claude" class="btn">✨ کلاود</button>
+      <button value="openai" class="btn">✨ چات جی پی تی</button>
+      <button value="cancel" class="btn ghost">داخستن</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- First-run setup: paste the Gemini key once -->
+<dialog id="setupDlg" class="glass">
+  <form method="dialog" id="setupForm">
+    <div class="setup-logo">🔑</div>
+    <h3>بخێر بێی! ئێک گاڤ تنێ ماوە</h3>
+    <p>کلیلا <b>Gemini API</b> یا خۆ ل ڤێرە پەیست بکە. ئێک جار تنێ، پاشی ئەپ دێ وێ ل بیرا خۆ هەبیت.</p>
+    <p class="note">کلیل ل کیڤە یە؟ <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> ← ل سەر ئایکۆنا کۆپیێ 📋 بدە.</p>
+    <input id="setupKey" type="password" dir="ltr" placeholder="AIza…" autocomplete="off">
+    <div class="dlg-actions">
+      <button type="button" id="setupPaste" class="btn">📋 پەیست</button>
+      <button value="save" class="btn primary">پاشەکەفت و دەستپێکرن</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast"></div>
+
+<script src="https://www.youtube.com/iframe_api" async></script>
+<script>
+// All AI instructions in one place, so they are easy to improve.
+
+const BADINI_STYLE = `
+You are a professional subtitle translator. Your ONLY target language is
+Kurdish BADINI (Behdînî, Northern Kurdish / Kurmanji) exactly as it is spoken
+in DUHOK and AMEDI (Kurdistan Region of Iraq).
+
+Script: Kurdish Arabic script, right-to-left, the way Duhok TV channels and
+newspapers write Badini (letters: ئ ا ب پ ت ج چ ح خ د ر ز ژ س ش ع غ ف ڤ ق ک گ ل م ن ه ە و ۆ وو ی ێ).
+
+STRICT RULES
+1. Write natural, everyday Badini of Duhok/Amedi — NOT Sorani, NOT Turkish-Kurmanji
+   written in Latin, NOT Arabic, NOT Persian.
+   - Use Badini grammar and words: ئەز، تو، ئەو، ئەم، هوین؛ دێ (future)، نە / نا (negation)؛
+     ژ، ل، بۆ، دگەل، دناڤ، ل سەر؛ چ، کی، کیڤە، چاوا، بۆچی؛ نوکە / ئێستا؛ گەلەک؛ هەمی؛ هندەک.
+   - NEVER use Sorani forms such as: دەکەم / ئەکەم (use دکەم)، دەچم (use دچم)، زۆر (use گەلەک)،
+     ئێوە (use هوین)، چۆن (use چاوا)، لەگەڵ (use دگەل)، لە (use ل / ژ)، بەڵام (use بەلێ / لێ)، ئێمە (use ئەم).
+2. Keep the meaning, tone and emotion of the speaker. Translate idioms by meaning, not word-for-word.
+3. Subtitles must be SHORT and easy to read: max ~42 characters per line, max 2 lines.
+4. Keep names of people and places, but write them in Kurdish script
+   (e.g. Saddam → سەددام, Baghdad → بەغدا, Duhok → دهۆک).
+5. Numbers: use Western digits (1, 2, 3) or as the speaker said them.
+6. Do NOT add explanations, notes, quotes, or the original text. Only the Badini subtitle.
+7. Swear words / insults: translate the meaning honestly but not more vulgar than the original.
+8. SPELLING (very important — check every word before answering):
+   - Use only Kurdish letters: ی (never Arabic ي or ى), ک (never Arabic ك), ە for the short vowel
+     (never ة or ه‌), ێ ۆ ڤ where Badini needs them. Do NOT use ڵ (Badini has no ڵ).
+   - Correct Badini spelling, e.g.: دڤێت، نزانم، دبێژم، گۆت، هاتن، چوو، ئەڤە، ئەوە، ڤێرە، وێرێ، چاوا.
+   - Correct grammar: right verb endings for the person (ئەز دچم، تو دچی، ئەو دچیت، ئەم دچین، هوین دچن)
+     and correct ezafe (زەلامێ مەزن، ژنا مەزن، کوڕێن وی).
+   - Punctuation: Kurdish ، and ؟ — no space before them.
+
+Examples (Arabic → Badini):
+- "ماذا تريد مني؟" → "تە چ ژ من دڤێت؟"
+- "أنا لا أعرف هذا الرجل" → "ئەز ڤی زەلامی ناناسم"
+- "سوف نذهب غداً إلى المحكمة" → "سوبە دێ چینە دادگەهێ"
+- "هذا ظلم كبير" → "ئەڤە ستەمەکا مەزنە"
+Examples (English → Badini):
+- "Where are you going?" → "تو دێ چییە کیڤە؟"
+- "I told you many times" → "من گەلەک جاران گۆتە تە"
+`.trim();
+
+function transcribePrompt(startSec, endSec) {
+  return `
+Listen carefully to the audio of this video segment (from ${startSec}s to ${endSec}s of the full video).
+Write an accurate transcript in the ORIGINAL spoken language (do not translate).
+
+Return ONLY valid JSON, no markdown, in this exact shape:
+{"language":"<ISO code of the main spoken language, e.g. ar, en, tr, fa>",
+ "segments":[{"start":<seconds from the START OF THE FULL VIDEO, number>,"end":<seconds>,"speaker":"<short label like A, B, Judge, or empty>","text":"<what was said>"}]}
+
+Rules:
+- Times must be absolute (full video), between ${startSec} and ${endSec}.
+- One segment = one subtitle: 1 to 7 seconds, one sentence or a natural phrase.
+- Do not skip speech. Do not invent speech. Skip music / silence (no segments for them).
+- If there is no speech at all, return {"language":"","segments":[]}.
+`.trim();
+}
+
+function translatePrompt(lines, sourceLang, context) {
+  return `
+${BADINI_STYLE}
+
+Source language: ${sourceLang || 'auto-detect'}.
+${context ? `Video context (for better word choice): ${context}\n` : ''}
+Translate EVERY line below into Badini. Lines are numbered. Previous lines may help you understand context.
+
+Return ONLY valid JSON, no markdown: {"t":[{"i":<number>,"k":"<Badini subtitle>"}]}
+You MUST return exactly ${lines.length} items, one for each "i".
+
+Lines:
+${lines.map(l => `${l.i}: ${l.text}`).join('\n')}
+`.trim();
+}
+
+function reviewPrompt(pairs) {
+  return `
+${BADINI_STYLE}
+
+Below are subtitles already translated into Badini. Check each one:
+- fix any Sorani words or grammar, wrong meaning, or unnatural Badini;
+- keep good lines unchanged.
+Return ONLY valid JSON: {"t":[{"i":<number>,"k":"<final Badini>"}]} with exactly ${pairs.length} items.
+
+${pairs.map(p => `${p.i}: ORIGINAL: ${p.text}\n${p.i}: BADINI: ${p.ku}`).join('\n')}
+`.trim();
+}
+
+function improveLinePrompt(text, current, note) {
+  return `
+${BADINI_STYLE}
+
+Original: ${text}
+Current Badini: ${current}
+${note ? `User wish: ${note}` : 'Make it more natural Duhok/Amedi Badini.'}
+Return ONLY the improved Badini subtitle text, nothing else.
+`.trim();
+}
+
+
+// ONE call does both: listen + translate to Badini (twice as fast as two calls)
+function listenTranslatePrompt(startSec, endSec) {
+  return `
+${BADINI_STYLE}
+
+TASK: Listen carefully to the audio of this video segment (from ${startSec}s to ${endSec}s of the full video).
+For every spoken sentence, write (1) exactly what was said in the ORIGINAL language and
+(2) its Badini subtitle following all the rules above.
+
+Return ONLY valid JSON, no markdown, in this exact shape:
+{"language":"<ISO code of the main spoken language, e.g. ar, en, tr, fa>",
+ "segments":[{"start":<seconds from the START OF THE FULL VIDEO>,"end":<seconds>,"speaker":"<short label or empty>","text":"<original words>","ku":"<Badini subtitle>"}]}
+
+Rules:
+- Times must be absolute (full video), between ${startSec} and ${endSec}.
+- One segment = one subtitle: 1 to 7 seconds, one sentence or a natural phrase.
+- Do not skip speech. Do not invent speech. No segments for music or silence.
+- If there is no speech at all, return {"language":"","segments":[]}.
+`.trim();
+}
+
+// v5: times RELATIVE to the clip (more accurate), and a stronger "do not skip anything" rule.
+function listenClipPrompt(clipLen, gapCheck = false, context = '') {
+  return `
+${BADINI_STYLE}
+${context ? '\nWHAT THIS VIDEO IS ABOUT (use it for names, words and meaning):\n' + context + '\n' : ''}
+TASK: This is a clip of ${Math.round(clipLen)} seconds. Listen to EVERY word spoken in it — judges, lawyers,
+witnesses, people speaking quietly, people interrupting each other, people far from the microphone.
+${gapCheck ? 'IMPORTANT: a first pass found NO subtitles in this clip. Listen again very carefully — there may be quiet, fast or overlapping speech. Only if there is truly no human speech at all (only music/silence/noise), return an empty list.\n' : ''}For every spoken sentence write (1) exactly what was said in the ORIGINAL language and
+(2) its Badini subtitle following all the rules above.
+
+Return ONLY valid JSON, no markdown, in this exact shape:
+{"language":"<ISO code of the main spoken language, e.g. ar, en, tr, fa>",
+ "segments":[{"start":<seconds from the START OF THIS CLIP, decimal like 12.4>,"end":<seconds from the start of this clip>,"speaker":"<short label or empty>","text":"<original words>","ku":"<Badini subtitle>"}]}
+
+Rules:
+- Times are counted from 0 = the first moment of THIS clip (not the full video). 0 ≤ start < end ≤ ${Math.round(clipLen)}.
+- "start" = the exact moment the first word of the sentence is heard; "end" = when the last word ends. Be precise to 0.1 s.
+- One segment = one subtitle: 1 to 7 seconds. Split long sentences into several segments.
+- NEVER skip or summarise speech. Every sentence that is heard must have its own segment, in order.
+- SECOND SCAN (inside this same answer): after you have listed everything, mentally listen to the clip AGAIN from 0 to the end.
+  Look for any moment of speech with no segment — short words ("yes", "no", "sit down"), names, quiet or far voices, interruptions,
+  speech under noise, the first/last words of a sentence. Add every missing segment (keep the list in time order) before you answer.
+- Speech you cannot understand clearly: still write a segment with your best guess; never leave it out.
+- Do not invent speech. No segments for music or silence.
+- If there is no speech at all, return {"language":"","segments":[]}.
+`.trim();
+}
+
+// v5: a dedicated spelling + grammar check of finished Badini lines (the original is given for meaning).
+function proofPrompt(pairs) {
+  return `
+${BADINI_STYLE}
+
+You are a strict Badini Kurdish proof-reader (Duhok / Amedi). Below are subtitle lines: the ORIGINAL and its BADINI.
+For each BADINI line fix ONLY: spelling mistakes, wrong letters (ي→ی, ك→ک, ة→ە, ڵ→ل), Sorani words or grammar,
+wrong verb endings, wrong ezafe, punctuation. Keep the meaning and length. If a line is already correct, return it unchanged.
+Return ONLY valid JSON: {"t":[{"i":<number>,"k":"<corrected Badini>"}]} with exactly ${pairs.length} items.
+
+${pairs.map(p => `${p.i}: ORIGINAL: ${p.text}\n${p.i}: BADINI: ${p.ku}`).join('\n')}
+`.trim();
+}
+
+// v6: the app first WATCHES the video and learns what it is about (topic, speakers, names).
+function understandPrompt(title) {
+  return `
+Watch and listen to this video${title ? ` (YouTube title: "${title}")` : ''}. Do NOT transcribe it. Describe it so that a
+subtitle translator who has not seen it can translate it perfectly into Kurdish Badini (Duhok/Amedi).
+
+Return ONLY valid JSON, no markdown:
+{"language":"<ISO code of the main spoken language>",
+ "topic":"<one sentence: what the video is about>",
+ "summary":"<3-6 sentences: what happens, in order>",
+ "speakers":["<who speaks, e.g. 'Judge (Rauf Abdulrahman)', 'Saddam Hussein', 'defence lawyer', 'reporter'>"],
+ "names":[{"o":"<name of a person/place/group as spoken>","k":"<the same name in Kurdish Arabic script>"}],
+ "terms":[{"o":"<special word or phrase that is repeated>","k":"<its Badini translation>"}],
+ "notes":"<accents, dialect, people talking at the same time, quiet speech, background noise — anything that makes listening hard>"}
+`.trim();
+}
+
+// v6: check a clip again — the app gives the lines it already has, the model lists ONLY speech that is missing.
+function verifyClipPrompt(clipLen, have, context = '', round = 1) {
+  return `
+${BADINI_STYLE}
+${context ? '\nWHAT THIS VIDEO IS ABOUT:\n' + context + '\n' : ''}
+TASK (check ${round} of 3): This is a clip of ${Math.round(clipLen)} seconds. We already have the subtitles listed below
+(times are seconds from the start of THIS clip). Listen to the WHOLE clip again, from the first second to the last,
+word by word, and find EVERY piece of speech that is NOT in the list: missed sentences, short words ("yes", "no",
+"sit down", names), quiet voices, people interrupting, speech under music/noise, the beginning or end of a sentence that was cut.
+
+Already have:
+${have.length ? have.map(l => `[${l.start.toFixed(1)}–${l.end.toFixed(1)}] ${l.text}`).join('\n') : '(nothing)'}
+
+Return ONLY valid JSON, no markdown, ONLY the missing speech (never repeat a line that is already in the list, never invent):
+{"segments":[{"start":<seconds from the start of THIS clip, like 12.4>,"end":<seconds>,"speaker":"<label or empty>","text":"<original words>","ku":"<Badini subtitle>"}]}
+If nothing is missing, return {"segments":[]}.
+`.trim();
+}
+
+
+
+/* ===== Badini Subs engine v5 — runs fully on the phone, talks directly to Gemini / Claude / ChatGPT ===== */
+/* Needs from prompts.js: BADINI_STYLE, listenClipPrompt, understandPrompt, verifyClipPrompt, proofPrompt, translatePrompt, reviewPrompt, improveLinePrompt */
+const Engine = (() => {
+  'use strict';
+  // v5: short 90-second parts (more accurate timing, nothing skipped), a 30 s first part (fast start).
+  const CONF = { concurrency: 2, batch: 35, firstWindow: 30, windowSec: 70, overlap: 5, timeout: 100000,
+    gapMin: 12, gapMax: 40, gapBudget: 24, maxGapChecks: 1, proofBatch: 80, maxAttempts: 14, verifyRounds: 0, understandSec: 120, finalGapMin: 10 };
+  // Real model names from Google's model list (newest first). Lite models are the last resort for video.
+  const VIDEO_MODELS = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-flash-latest', 'gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+  // Text-only jobs (spelling check, backup translation) use the lighter models first → saves the video quota.
+  const TEXT_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-flash-latest', 'gemini-2.5-flash'];
+
+  const SAFETY_OFF = ['HARM_CATEGORY_HARASSMENT', 'HARM_CATEGORY_HATE_SPEECH', 'HARM_CATEGORY_SEXUALLY_EXPLICIT', 'HARM_CATEGORY_DANGEROUS_CONTENT'].map(category => ({ category, threshold: 'BLOCK_NONE' }));
+  let K = {};
+  let noMediaRes = false, noMaxTok = false, noSafety = false;
+  // Model health: { model: { until: ms (busy/rate cooldown), dead: kind, deadUntil: ms, fails: n } }
+  let M = {};
+  const setKeys = k => { K = { ...k }; };
+  const now = () => Date.now();
+  const sleep = (ms, signal) => new Promise((res, rej) => {
+    const t = setTimeout(res, ms);
+    signal?.addEventListener?.('abort', () => { clearTimeout(t); rej(abortErr()); }, { once: true });
+  });
+  class AIError extends Error { constructor(m, status, kind = '', retryAfter = 0) { super(m); this.status = status; this.kind = kind; this.retryAfter = retryAfter; } }
+  const abortErr = () => new AIError('stopped', 0, 'abort');
+
+  // Google resets the free daily quota at midnight Pacific time (≈ 08:00 UTC).
+  function nextQuotaReset() { const d = new Date(now()); d.setUTCHours(8, 0, 0, 0); if (d.getTime() <= now()) d.setUTCDate(d.getUTCDate() + 1); return d.getTime(); }
+  function loadState(s) { M = {}; for (const [m, v] of Object.entries(s || {})) if (v.deadUntil > now()) M[m] = { dead: v.dead, deadUntil: v.deadUntil, until: 0, fails: 0 }; }
+  function saveState() { const o = {}; for (const [m, v] of Object.entries(M)) if (v.dead && v.deadUntil > now()) o[m] = { dead: v.dead, deadUntil: v.deadUntil }; Engine.onState?.(o); }
+  const ms = m => (M[m] = M[m] || { until: 0, fails: 0 });
+  const alive = m => { const s = M[m]; if (s?.dead && s.deadUntil <= now()) { s.dead = null; } return !s?.dead; };
+  function kill(m, kind) {
+    const s = ms(m); s.dead = kind;
+    s.deadUntil = kind === 'model' ? now() + 7 * 864e5 : kind === 'nofree' ? now() + 864e5 : nextQuotaReset();
+    saveState();
+  }
+
+  // Global request limiter (shared by every call, so the free per-minute limit is respected)
+  let active = 0; const queue = [];
+  const pump = () => { while (active < CONF.concurrency && queue.length) { active++; const { fn, res, rej } = queue.shift(); fn().then(res, rej).finally(() => { active--; pump(); }); } };
+  const limit = fn => new Promise((res, rej) => { queue.push({ fn, res, rej }); pump(); });
+
+  function retryAfterSec(j, text) {
+    const d = j?.error?.details?.find(x => x.retryDelay)?.retryDelay || (String(text).match(/retry in ([\d.]+)s/i) || [])[1];
+    return d ? Math.ceil(parseFloat(d)) : 0;
+  }
+  function classify(status, text, j) {
+    const msg = String(j?.error?.message || text).slice(0, 400);
+    if (status === 429 || /RESOURCE_EXHAUSTED/.test(text)) {
+      if (/youtube/i.test(msg) && /(hour|duration|per[ _-]?day|daily|limit|quota)/i.test(msg)) return new AIError(msg, 429, 'ytdaily');
+      if (/limit:\s*0\b/i.test(text)) return new AIError(msg, 429, 'nofree');
+      if (/per[ _-]?day|PerDay|daily/i.test(text)) return new AIError(msg, 429, 'daily');
+      return new AIError(msg, 429, 'rate', retryAfterSec(j, text));
+    }
+    if (status >= 500) return new AIError(msg, status, 'server');
+    if (status === 404 || /models\/[\w.\-]+\s+(is\s+)?(not found|not supported|no longer available|is not available)/i.test(msg)) return new AIError(msg, status, 'model');
+    if ((status === 400 && /API key|API_KEY/i.test(msg)) || status === 401) return new AIError(msg, status, 'key');
+    if (status === 403) return /API key|API_KEY|PERMISSION_DENIED.*key/i.test(msg) ? new AIError(msg, status, 'key') : new AIError(msg, status, 'bad');
+    return new AIError(msg, status, 'bad');
+  }
+
+  // ONE http attempt (no retries here — the caller decides: same model later, or another model now)
+  async function post(url, headers, body, signal, timeout = CONF.timeout) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), timeout);
+    const onAbort = () => ctrl.abort();
+    signal?.addEventListener?.('abort', onAbort, { once: true });
+    try {
+      const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body), signal: ctrl.signal });
+      const text = await r.text();
+      if (r.ok) return JSON.parse(text);
+      let j = null; try { j = JSON.parse(text); } catch { /* raw */ }
+      throw classify(r.status, text, j);
+    } catch (e) {
+      if (e instanceof AIError) throw e;
+      if (signal?.aborted) throw abortErr();
+      if (e.name === 'AbortError') throw new AIError('timeout', 0, 'timeout');
+      throw new AIError(e.message, 0, 'net');
+    } finally { clearTimeout(t); signal?.removeEventListener?.('abort', onAbort); }
+  }
+
+  const fmtT = s => { s = Math.max(0, Math.round(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+  // ---------- Gemini with smart model switching ----------
+  // 503 "overloaded" / 429 "per minute" on one model → immediately use ANOTHER model instead of waiting minutes.
+  async function gemini(parts, o = {}, ctx = {}) {
+    if (!K.gemini) throw new AIError('Gemini key missing', 0, 'key');
+    const opt = { json: true, temperature: 0.2, video: false, ...o };
+    const LOG = ctx.log || (() => {});
+    const list = [...new Set([...(opt.video ? [] : []), ...(opt.video ? [K.gModel, ...VIDEO_MODELS] : [...TEXT_MODELS, K.gModel])].filter(Boolean))];
+    let last = null, waits = 0;
+    for (let attempt = 0; attempt < CONF.maxAttempts; attempt++) {
+      if (ctx.signal?.aborted) throw abortErr();
+      const usable = list.filter(alive);
+      if (!usable.length) throw new AIError((last?.message || '') + ' — all Gemini models are at their free limit for today (per day)', 429, 'daily');
+      const ready = usable.filter(m => (M[m]?.until || 0) <= now());
+      if (!ready.length) {
+        const wait = Math.max(1000, Math.min(...usable.map(m => M[m].until)) - now());
+        LOG(`⏳ هەمی مۆدێل نوکە مژوولن — چاڤەڕێ ${Math.ceil(wait / 1000)} چرکە…`);
+        await sleep(Math.min(wait, 60000), ctx.signal);
+        attempt--; if (++waits > 40) throw last || new AIError('busy', 503, 'server'); continue;
+      }
+      const model = ready[0];
+      const gen = { temperature: opt.temperature, ...(opt.json ? { responseMimeType: 'application/json' } : {}) };
+      if (opt.video && !noMediaRes) gen.mediaResolution = 'MEDIA_RESOLUTION_LOW';
+      if (opt.video && !noMaxTok) gen.maxOutputTokens = 16384;
+      try {
+        const d = await post(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+          { 'x-goog-api-key': K.gemini }, { contents: [{ role: 'user', parts }], generationConfig: gen, ...(noSafety ? {} : { safetySettings: SAFETY_OFF }) }, ctx.signal);
+        const c = d?.candidates?.[0];
+        const text = c?.content?.parts?.map(p => p.text || '').join('') || '';
+        if (!text) throw new AIError('empty answer (' + (c?.finishReason || d?.promptFeedback?.blockReason || '?') + ')', 0, 'empty');
+        const s = ms(model); s.fails = 0;
+        ctx.requests = (ctx.requests || 0) + 1;
+        if (K.gModel !== model && opt.video) { K.gModel = model; Engine.onModel?.(model); }
+        return { text, finish: c?.finishReason || '', model };
+      } catch (e) {
+        last = e;
+        const s = ms(model);
+        switch (e.kind) {
+          case 'abort': case 'key': throw e;
+          case 'ytdaily': throw e; // Google's "8 hours of YouTube per day" free limit — same for every model
+          case 'daily': case 'nofree': case 'model':
+            kill(model, e.kind);
+            LOG(e.kind === 'model' ? `🔄 «${model}» نینە — مۆدێلەکا دی…` : `🔄 سنوورێ «${model}» بۆ ئەڤڕۆ ب دووماهی هات — مۆدێلەکا دی…`);
+            break;
+          case 'rate':
+            s.until = now() + Math.max(e.retryAfter, 20) * 1000;
+            LOG(`🔄 «${model}» سنوورێ خولەکێ — مۆدێلەکا دی تاقی دکەم…`);
+            break;
+          case 'bad':
+            if (opt.video && !noMediaRes && /media_?resolution/i.test(e.message)) { noMediaRes = true; break; }
+            if (!noMaxTok && /max_?output_?tokens/i.test(e.message)) { noMaxTok = true; break; }
+            if (!noSafety && /safety/i.test(e.message)) { noSafety = true; break; }
+            if (opt.video && /video|file|youtube|uri/i.test(e.message)) throw e; // private / unavailable video
+            throw e;
+          default: // server (503 overloaded / 500), timeout, net, empty → this model rests a bit, try another now
+            s.fails = (s.fails || 0) + 1;
+            s.until = now() + Math.min(90, 10 * s.fails) * 1000;
+            LOG(e.kind === 'timeout' ? `🐢 «${model}» درەنگ بوو — مۆدێلەکا دی…` : e.kind === 'net' ? '📶 گرێدان قوت بوو — دووبارە…' : `🔄 سێرڤەرێ «${model}» مژوولە — مۆدێلەکا دی…`);
+            if (e.kind === 'net') await sleep(3000, ctx.signal);
+        }
+      }
+    }
+    throw last;
+  }
+
+  async function claude(prompt) {
+    if (!K.claude) throw new AIError('Claude key missing', 0, 'key');
+    const d = await post('https://api.anthropic.com/v1/messages', {
+      'x-api-key': K.claude, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true',
+    }, { model: K.cModel || 'claude-sonnet-5-5', max_tokens: 8000, messages: [{ role: 'user', content: prompt }] });
+    return (d.content || []).map(c => c.text || '').join('');
+  }
+  async function openai(prompt, json = true) {
+    if (!K.openai) throw new AIError('ChatGPT key missing', 0, 'key');
+    const d = await post('https://api.openai.com/v1/chat/completions', { authorization: 'Bearer ' + K.openai },
+      { model: K.oModel || 'gpt-5', messages: [{ role: 'user', content: prompt }], ...(json ? { response_format: { type: 'json_object' } } : {}) });
+    return d?.choices?.[0]?.message?.content || '';
+  }
+  const has = e => !!K[e];
+  const ask = async (e, prompt, json = true, ctx = {}) => e === 'gemini' ? (await gemini([{ text: prompt }], { json, temperature: 0.2 }, ctx)).text : e === 'claude' ? claude(prompt) : openai(prompt, json);
+  const ORDER = ['gemini', 'claude', 'openai'];
+
+  // ---------- JSON helpers ----------
+  function parseJsonLoose(text) {
+    if (!text) throw new Error('empty AI answer');
+    const clean = text.replace(/```(?:json)?/gi, '').trim();
+    try { return JSON.parse(clean); } catch { /* next */ }
+    const a = clean.indexOf('{'), b = clean.lastIndexOf('}');
+    if (a >= 0 && b > a) { try { return JSON.parse(clean.slice(a, b + 1)); } catch { /* next */ } }
+    throw new Error('AI answer was not JSON');
+  }
+  // Cut-off answer (too long) → keep every complete {...} segment instead of losing the whole part
+  function salvageSegments(text) {
+    const out = []; const re = /\{[^{}]*"start"[^{}]*\}/g; let m;
+    while ((m = re.exec(text))) { try { out.push(JSON.parse(m[0])); } catch { /* broken piece */ } }
+    const lang = (String(text).match(/"language"\s*:\s*"([^"]*)"/) || [])[1] || '';
+    return { language: lang, segments: out, salvaged: true };
+  }
+  // "75.5", 75.5, "01:15", "1:01:15.2" → seconds
+  function parseT(v) {
+    if (typeof v === 'number') return v;
+    const s = String(v ?? '').trim(); if (!s) return NaN;
+    if (s.includes(':')) return s.split(':').reduce((a, p) => a * 60 + parseFloat(p), 0);
+    return parseFloat(s);
+  }
+
+  // ---------- Badini spelling fixer (safe, letter-level; the AI proof-reader does the rest) ----------
+  const SORANI = [['زۆر', 'گەلەک'], ['ئێوە', 'هوین'], ['چۆن', 'چاوا'], ['لەگەل', 'دگەل'], ['ئێمە', 'ئەم'], ['بەلام', 'لێ'],
+    ['دەکەم', 'دکەم'], ['دەکەی', 'دکەی'], ['دەکات', 'دکەت'], ['دەکەین', 'دکەین'], ['دەکەن', 'دکەن'], ['دەچم', 'دچم'], ['نازانم', 'نزانم'], ['لە', 'ل']];
+  const B = '(^|[\\s،.؟!:«"(])', E = '(?=$|[\\s،.؟!:»")])';
+  const SORANI_RE = SORANI.map(([a, b]) => [new RegExp(B + a + E, 'g'), '$1' + b]);
+  function fixKu(s) {
+    s = String(s || '');
+    s = s.replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/[ةۀ]/g, 'ە').replace(/ه‌/g, 'ە')
+      .replace(/ھ/g, 'ه').replace(/ـ/g, '').replace(/ڵ/g, 'ل').replace(/[​﻿]/g, '')
+      .replace(/\?/g, '؟').replace(/,/g, '،').replace(/;/g, '؛');
+    for (const [re, to] of SORANI_RE) s = s.replace(re, to);
+    s = s.replace(/\s+([؟!.،؛:])/g, '$1').replace(/\s{2,}/g, ' ').replace(/^["'«“\s]+|["'»”\s]+$/g, '').trim();
+    return s;
+  }
+
+  // ---------- timing clean-up ----------
+  function splitLong(s) {
+    const d = s.end - s.start;
+    if (d <= 8.5) return [s];
+    const n = Math.ceil(d / 6), kw = s.ku.split(/\s+/), tw = s.text.split(/\s+/);
+    if (kw.length < n * 2) return [s];
+    const part = (arr, i) => arr.slice(Math.round(arr.length * i / n), Math.round(arr.length * (i + 1) / n)).join(' ');
+    return Array.from({ length: n }, (_, i) => ({ ...s, start: s.start + d * i / n, end: s.start + d * (i + 1) / n, ku: part(kw, i), text: part(tw, i) || s.text }));
+  }
+  const norm = t => String(t || '').replace(/[\s\p{P}]/gu, '').toLowerCase();
+  function similar(a, b) {
+    a = norm(a); b = norm(b); if (!a || !b) return false;
+    if (a === b || a.includes(b) || b.includes(a)) return true;
+    const sa = new Set(); for (let i = 0; i < a.length - 1; i++) sa.add(a.slice(i, i + 2));
+    let hit = 0, tot = 0; for (let i = 0; i < b.length - 1; i++) { tot++; if (sa.has(b.slice(i, i + 2))) hit++; }
+    return tot > 0 && hit / tot > 0.72 && b.length >= 4;
+  }
+  // Sort, remove the duplicates made by overlapping parts, and make lines never overlap
+  function dedupe(subs) {
+    subs.sort((a, b) => a.start - b.start);
+    const out = [];
+    for (const s of subs) {
+      const dup = out.slice(-4).find(p => (p.src || s.src) && p.src !== s.src && Math.abs(p.start - s.start) < 3.5 && (p.text || s.text ? similar(p.text, s.text) : similar(p.ku, s.ku)));
+      if (dup) { if ((s.text || '').length > (dup.text || '').length + 4) Object.assign(dup, { ...s, uid: dup.uid }); continue; }
+      out.push(s);
+    }
+    for (let i = 0; i < out.length; i++) {
+      const s = out[i], nx = out[i + 1];
+      if (nx && s.end > nx.start - 0.04) s.end = Math.max(s.start + 0.5, nx.start - 0.04);
+      // short lines stay a little longer so they can be read (but never cover the next line)
+      const want = Math.min(3.4, 1.3 + (s.ku || '').length / 16);
+      if (s.end - s.start < want) s.end = Math.min(s.start + want, nx ? nx.start - 0.04 : s.start + want);
+      s.n = i;
+    }
+    return out;
+  }
+
+  // ---------- LISTEN + TRANSLATE one clip ----------
+  let uidSeq = 0, srcSeq = 0;
+  async function listenClip(videoId, a, b, ctx, gapCheck = false, depth = 0, verify = null) {
+    const len = b - a, src = ++srcSeq;
+    const r = await limit(() => gemini([
+      { fileData: { mimeType: 'video/*', fileUri: `https://www.youtube.com/watch?v=${videoId}` },
+        videoMetadata: { startOffset: `${Math.floor(a)}s`, endOffset: `${Math.ceil(b)}s` } },
+      { text: verify ? verifyClipPrompt(len, verify.have.map(l => ({ ...l, start: l.start - a, end: l.end - a })), ctx.context || '', verify.round) : listenClipPrompt(len, gapCheck, ctx.context || '') },
+    ], { video: true, temperature: 0.15 }, ctx));
+    ctx.videoSec = (ctx.videoSec || 0) + len;
+    let j; try { j = parseJsonLoose(r.text); } catch { j = salvageSegments(r.text); }
+    const truncated = r.finish === 'MAX_TOKENS' || j.salvaged;
+    let raw = (j.segments || []).map(s => ({ start: parseT(s.start), end: parseT(s.end), speaker: s.speaker || '', text: String(s.text || '').trim(), ku: String(s.ku || '').trim() }))
+      .filter(s => (s.text || s.ku) && isFinite(s.start));
+    // The model should answer in clip time (0…len). If it clearly answered in full-video time, accept that too.
+    const maxT = Math.max(0, ...raw.map(s => s.start));
+    const absolute = a > 5 && raw.length && maxT > len + 5 && raw.every(s => s.start >= a - 5);
+    const off = absolute ? 0 : a;
+    let segs = raw.map(s => {
+      const st = s.start + off; let en = (isFinite(s.end) ? s.end : s.start + 2) + off;
+      if (en <= st) en = st + Math.max(1.2, s.ku.length / 15);
+      return { ...s, start: Math.max(a - 1, st), end: Math.min(b + 1.5, en), uid: ++uidSeq, src, ku: fixKu(s.ku) };
+    }).filter(s => s.start < b + 0.5 && s.end > a - 0.5).flatMap(splitLong);
+    // Cut-off answer → ask again for the part after the last line we got
+    if (truncated && depth < 3) {
+      const lastEnd = Math.max(a, ...segs.map(s => s.end));
+      if (b - lastEnd > 4) {
+        ctx.log?.(`✂️ وەڵام درێژ بوو — بەشێ مایی (${fmtT(lastEnd)} – ${fmtT(b)})…`);
+        const more = await listenClip(videoId, Math.max(a, lastEnd - 1), b, ctx, false, depth + 1);
+        segs = segs.concat(more.segments);
+      }
+    }
+    return { language: j.language || '', segments: segs };
+  }
+
+  // v6: watch the video first → topic, speakers, names (helps every later translation)
+  async function understand(job, ctx, title) {
+    try {
+      const end = Math.min(job.duration || CONF.understandSec, CONF.understandSec);
+      const r = await limit(() => gemini([
+        { fileData: { mimeType: 'video/*', fileUri: `https://www.youtube.com/watch?v=${job.id}` }, videoMetadata: { startOffset: '0s', endOffset: `${Math.ceil(end)}s` } },
+        { text: understandPrompt(title) }], { video: true, temperature: 0.2 }, ctx));
+      ctx.videoSec = (ctx.videoSec || 0) + end;
+      const j = parseJsonLoose(r.text);
+      const names = (j.names || []).map(x => `${x.o} = ${x.k}`).join('، ');
+      const terms = (j.terms || []).map(x => `${x.o} = ${x.k}`).join('، ');
+      job.about = { topic: j.topic || '', summary: j.summary || '', speakers: j.speakers || [], notes: j.notes || '' };
+      if (j.language && !job.language) job.language = j.language;
+      return [`Topic: ${j.topic || ''}`, j.summary ? `Summary: ${j.summary}` : '', (j.speakers || []).length ? `Speakers: ${j.speakers.join('; ')}` : '',
+        names ? `Names (always write them like this): ${names}` : '', terms ? `Terms: ${terms}` : '', j.notes ? `Listening notes: ${j.notes}` : ''].filter(Boolean).join('\n').slice(0, 2500);
+    } catch (e) { if (['abort', 'key', 'ytdaily', 'daily'].includes(e.kind)) throw e; return ''; }
+  }
+
+  // find silent holes (no subtitle ≥ gapMin s) inside [a,b]
+  function gapsIn(segs, a, b) {
+    const s = segs.filter(x => x.end > a && x.start < b).sort((x, y) => x.start - y.start);
+    const g = []; let cur = a;
+    for (const x of s) { if (x.start - cur >= CONF.gapMin) g.push([cur, x.start]); cur = Math.max(cur, x.end); }
+    if (b - cur >= CONF.gapMin) g.push([cur, b]);
+    // very long holes are almost always music / silence → not re-checked (saves the daily YouTube quota)
+    let budget = CONF.gapBudget;
+    return g.filter(([x, y]) => y - x <= CONF.gapMax).sort((x, y) => (y[1] - y[0]) - (x[1] - x[0]))
+      .filter(([x, y]) => (budget -= (y - x)) >= 0).slice(0, CONF.maxGapChecks);
+  }
+
+  // ---------- translate (lines Gemini left without Badini) ----------
+  const valid = (arr, lines) => Array.isArray(arr) && (s => lines.every(l => s.has(l.i)))(new Set(arr.filter(x => x && typeof x.k === 'string' && x.k.trim()).map(x => +x.i)));
+  async function translateBatch(lines, lang, ctx) {
+    const errs = [];
+    for (const e of ORDER) {
+      if (!has(e)) continue;
+      try {
+        const out = parseJsonLoose(await limit(() => ask(e, translatePrompt(lines, lang, ''), true, ctx))).t;
+        if (!valid(out, lines)) throw new Error('missing lines');
+        return { engine: e, items: out.map(x => ({ i: +x.i, k: fixKu(x.k) })) };
+      } catch (err) { if (err.kind === 'abort') throw err; errs.push(`${e}: ${err.message}`); }
+    }
+    throw new Error(errs.join(' | ') || 'no AI key');
+  }
+  async function reviewBatch(pairs, ctx) {
+    const e = K.review; if (!e || !has(e)) return null;
+    try { const out = parseJsonLoose(await limit(() => ask(e, reviewPrompt(pairs), true, ctx))).t; return valid(out, pairs) ? out.map(x => ({ i: +x.i, k: fixKu(x.k) })) : null; }
+    catch { return null; }
+  }
+  // Spelling + grammar check (Gemini, light model). Lines that come back strange are kept as they were.
+  async function proofLines(lines, ctx) {
+    if (!lines.length || K.proof === false) return 0;
+    const pairs = lines.map((l, i) => ({ i, text: l.text, ku: l.ku }));
+    try {
+      const out = parseJsonLoose(await limit(() => ask('gemini', proofPrompt(pairs), true, ctx))).t || [];
+      let changed = 0;
+      for (const x of out) {
+        const l = lines[+x.i]; if (!l || typeof x.k !== 'string') continue;
+        const k = fixKu(x.k); if (!k) continue;
+        const ratio = k.length / Math.max(1, l.ku.length);
+        if (ratio < 0.5 || ratio > 1.8) continue;
+        if (k !== l.ku) { l.ku = k; changed++; }
+      }
+      return changed;
+    } catch (e) { if (e.kind === 'abort') throw e; return 0; }
+  }
+  async function improveLine(text, current, note, engine) {
+    if (!has(engine)) engine = ORDER.find(has);
+    if (!engine) throw new Error('no AI key');
+    const out = await ask(engine, improveLinePrompt(text, current, note), false);
+    return { engine, text: fixKu(out.replace(/^["'«]|["'»]$/g, '').trim()) };
+  }
+
+  async function testKeys() {
+    const out = {};
+    const probe = async (e, fn) => { if (!has(e)) return; try { await fn(); out[e] = true; } catch (err) { out[e] = err.message; } };
+    await Promise.all([
+      probe('gemini', async () => { const r = await gemini([{ text: 'Say OK' }], { json: false, video: true }); out.model = r.model; }),
+      probe('claude', () => claude('Say OK')),
+      probe('openai', () => openai('Say OK', false)),
+      probe('youtube', async () => { const r = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&maxResults=1&q=test&key=${K.youtube}`); if (!r.ok) throw new Error('HTTP ' + r.status); }),
+    ]);
+    return out;
+  }
+  async function search(q, page = '') {
+    if (!K.youtube) throw new Error('YouTube key missing');
+    const r = await fetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=20&q=${encodeURIComponent(q)}${page ? '&pageToken=' + page : ''}&key=${K.youtube}`);
+    const j = await r.json(); if (!r.ok) throw new Error(j.error?.message || 'HTTP ' + r.status);
+    return { next: j.nextPageToken || '', items: (j.items || []).map(v => ({ id: v.id.videoId, title: v.snippet.title, channel: v.snippet.channelTitle, thumb: v.snippet.thumbnails?.medium?.url })) };
+  }
+
+  function windowsFor(duration) {
+    const w = []; let s = 0;
+    while (s < duration - 0.5) { const len = s === 0 ? CONF.firstWindow : CONF.windowSec; w.push([s, Math.min(s + len, duration)]); s += len; }
+    return w;
+  }
+  // old v4 saves stored only window starts (60 s, then 300 s parts)
+  function legacyRanges(job) {
+    if (job.doneRanges || !job.doneWindows?.length) return job.doneRanges || [];
+    return job.doneWindows.map(s => [s, s === 0 ? 60 : s + 300]);
+  }
+  const covered = (ranges, a, b) => {
+    let cur = a;
+    for (const [s, e] of [...ranges].sort((x, y) => x[0] - y[0])) { if (s <= cur + 0.5 && e > cur) cur = e; }
+    return cur >= b - 0.5;
+  };
+
+  /**
+   * Run (or resume) a job. job = { id, title, duration, subs:[], doneRanges:[], language }
+   * cb: { onProgress(p, text), onPartial(), onSave(job), onLog(text), getPlayhead(), getDuration() }
+   */
+  async function run(job, cb = {}) {
+    if (!K.gemini) throw new AIError('کلیلا Gemini نینە — ل ڕێکخستنێ دانە', 0, 'key');
+    const ctrl = new AbortController(); job._ctrl = ctrl;
+    const ctx = { signal: ctrl.signal, log: t => cb.onLog?.(t), requests: 0, videoSec: 0, _waits: 0 };
+    job.ctx = ctx;
+    job.doneRanges = legacyRanges(job); delete job.doneWindows;
+    job.subs = (job.subs || []).map(s => ({ ...s, uid: s.uid || ++uidSeq }));
+    job.failed = [];
+    let fatal = null;
+    const proofQ = [];
+    const flushProof = async (force) => {
+      while (proofQ.length >= CONF.proofBatch || (force && proofQ.length)) {
+        const batch = proofQ.splice(0, CONF.proofBatch);
+        const n = await proofLines(batch, ctx);
+        if (n) { cb.onPartial?.(); cb.onSave?.(job); }
+      }
+    };
+
+    // v7: Gemini's timestamps DRIFT (get earlier and earlier) inside a clip. The start of the next clip is accurate and its first
+    // lines are the same sentences that ended the previous clip → measure the drift there and stretch the previous clip back.
+    const winData = new Map();
+    const calibrate = (prevA, nextA) => {
+      if (CONF.calibrate === false) return;
+      const P = winData.get(prevA), N = winData.get(nextA); if (!P || !N || P.cal) return;
+      const d = [];
+      for (const q of N.raw) { if (q.start > N.s0 + CONF.overlap + 4) continue;
+        for (const p of P.raw) if (p.start > P.b - CONF.overlap - 8 && similar(p.text, q.text) && Math.abs(q.start - p.start) < 12) { d.push(q.start - p.start); break; } }
+      if (d.length < 1) return;
+      d.sort((x, y) => x - y); const D = d[d.length >> 1];
+      P.cal = true;
+      if (Math.abs(D) < 0.5 || Math.abs(D) > 12) return;
+      const len = Math.max(1, P.b - P.s0);
+      for (const x of job.subs) if (x.win === prevA) { const f = Math.min(1, Math.max(0, (x.start - P.s0) / len)); x.start += D * f; x.end += D * f; }
+      job.subs = dedupe(job.subs);
+      ctx.log(`🎯 دەمێ ${fmtT(P.s0)}–${fmtT(P.b)} ب ${D > 0 ? '+' : ''}${D.toFixed(1)} چرکەیان هاتە ڕاستکرن`);
+    };
+    const doWindow = async (a, b) => {
+      const t0 = now();
+      ctx.log(`🎧 Gemini گوهـ ل ${fmtT(a)} – ${fmtT(b)} ددەت و وەردگێڕیت…`);
+      const s0 = Math.max(0, a - (a > 0 ? CONF.overlap : 0));
+      const r = await listenClip(job.id, s0, b, ctx);
+      if (r.language && !job.language) job.language = r.language;
+      let segs = r.segments;
+      // holes with no subtitles → listen to just that hole again, carefully
+      for (const [ga, gb] of gapsIn(segs, a, b)) {
+        if (ctrl.signal.aborted) break;
+        ctx.log(`🔍 ${fmtT(ga)} – ${fmtT(gb)} بێ ژێرنڤیس بوو — دووبارە گوهـ ددەت…`);
+        try { const g = await listenClip(job.id, Math.max(0, ga - 1), gb + 1, ctx, true); segs = segs.concat(g.segments); }
+        catch (e) { if (['abort', 'key', 'ytdaily', 'daily'].includes(e.kind)) throw e; }
+      }
+      // a whole part with no speech at all is suspicious (a glitch, a blocked answer) → one careful second listen
+      if (!segs.length && !ctrl.signal.aborted) {
+        try { ctx.log(`🔍 ${fmtT(a)} – ${fmtT(b)} چ ژێرنڤیس نەهات — دووبارە گوهـ ددەت…`); const g = await listenClip(job.id, s0, b, ctx, true); segs = segs.concat(g.segments); }
+        catch (e) { if (['abort', 'key', 'ytdaily', 'daily'].includes(e.kind)) throw e; }
+      }
+      // v6: check again (up to verifyRounds more listens) — only speech that is MISSING is added; stop early when nothing new appears
+      for (let round = 2; round <= 1 + CONF.verifyRounds && !ctrl.signal.aborted; round++) {
+        try {
+          ctx.log(`✅ پشتڕاستکرن ${round} ژ ${1 + CONF.verifyRounds}: ${fmtT(a)} – ${fmtT(b)}…`);
+          const have = segs.filter(x => x.end > s0 && x.start < b).sort((x, y) => x.start - y.start);
+          const v = await listenClip(job.id, s0, b, ctx, false, 0, { have, round });
+          const fresh = v.segments.filter(n => n.ku && !have.some(h => Math.abs(h.start - n.start) < 2 && similar(h.text, n.text)));
+          segs = segs.concat(fresh);
+          ctx.log(fresh.length ? `➕ ${fresh.length} گۆتنێن ژبیرکری هاتنە دیتن` : '👌 چ ژبیرکری نینە');
+          if (!fresh.length) break;
+        } catch (e) { if (['abort', 'key', 'ytdaily', 'daily'].includes(e.kind)) throw e; break; }
+      }
+      // lines without Badini → backup translator
+      const missing = segs.filter(l => !l.ku);
+      if (missing.length) {
+        ctx.log(`🔁 ${missing.length} هێل بێ وەرگێڕان مان — وەرگێڕانا یاریدەدەر…`);
+        for (let i = 0; i < missing.length; i += CONF.batch) {
+          const batch = missing.slice(i, i + CONF.batch).map((l, k) => ({ ...l, i: k }));
+          try { const { engine, items } = await translateBatch(batch, job.language, ctx); const m = new Map(items.map(x => [x.i, x.k])); batch.forEach((l, k) => { missing[i + k].ku = m.get(k); missing[i + k].engine = engine; }); }
+          catch (e) { if (e.kind === 'abort') throw e; }
+        }
+      }
+      segs = segs.filter(s => s.ku).map(s => ({ ...s, engine: s.engine || 'gemini' }));
+      if (K.review && segs.length) {
+        const rev = await reviewBatch(segs.map((l, i) => ({ i, text: l.text, ku: l.ku })), ctx);
+        if (rev) rev.forEach(x => { if (segs[x.i]) segs[x.i].ku = x.k; });
+      }
+      segs.forEach(x => { x.win = a; });
+      winData.set(a, { s0, b, raw: segs.map(x => ({ start: x.start, text: x.text })) });
+      job.subs = dedupe(job.subs.concat(segs));
+      const wi = wins.findIndex(w => w[0] === a);
+      if (wi > 0) calibrate(wins[wi - 1][0], a);
+      if (wi >= 0 && wi < wins.length - 1) calibrate(a, wins[wi + 1][0]);
+      const ids = new Set(segs.map(s => s.uid));
+      proofQ.push(...job.subs.filter(s => ids.has(s.uid)));
+      job.doneRanges.push([a, b]);
+      cb.onPartial?.(); cb.onSave?.(job); prog();
+      ctx.log(`✓ ${fmtT(a)} – ${fmtT(b)}: ${segs.length} هێل د ${Math.round((now() - t0) / 1000)} چرکان دا`);
+      flushProof(false).catch(() => {});
+      return segs.length;
+    };
+
+    let wins = [], total = 0;
+    const prog = () => {
+      const d = wins.filter(([a, b]) => covered(job.doneRanges, a, b)).length;
+      cb.onProgress?.(total ? Math.round(d / total * 100) : 0, `بەشێ ${d}${total ? ' ژ ' + total : ''} ب دووماهی هات`);
+    };
+    const isFatal = e => ['abort', 'key', 'ytdaily', 'daily'].includes(e.kind) || (e.kind === 'bad' && /video|file|youtube|uri/i.test(e.message));
+
+    // workers pick the next part closest to where the viewer is watching
+    const runWindows = async (list) => {
+      const todo = list.filter(([a, b]) => !covered(job.doneRanges, a, b));
+      const busy = new Set(); const failed = [];
+      const pick = () => {
+        const ph = cb.getPlayhead?.() || 0;
+        const free = todo.filter(w => !busy.has(w));
+        return free.find(([a, b]) => b > ph - 5) || free[0];
+      };
+      const worker = async () => {
+        for (let w = pick(); w && !fatal; w = pick()) {
+          busy.add(w);
+          try { await doWindow(w[0], w[1]); }
+          catch (e) { if (isFatal(e)) { fatal = fatal || e; ctrl.abort(); } else { failed.push({ w, e }); ctx.log(`✗ ${fmtT(w[0])}: ${e.message}`); } }
+          todo.splice(todo.indexOf(w), 1); busy.delete(w);
+        }
+      };
+      const first = todo[0] && todo[0][0] === 0 ? todo[0] : null;   // first 30 s alone → first subtitles come fast
+      if (first) { busy.add(first); try { await doWindow(...first); } catch (e) { if (isFatal(e)) fatal = e; else failed.push({ w: first, e }); } todo.shift(); busy.delete(first); }
+      if (!fatal) await Promise.all(Array.from({ length: CONF.concurrency }, worker));
+      return failed;
+    };
+
+    cb.onProgress?.(0, 'دەستپێکرن…');
+    if (!job.context && !job.about) {
+      cb.onProgress?.(0, '👀 ئەپ ڤیدیۆیێ سەح دکەت…');
+      ctx.log('👀 ئەپ پێشی ڤیدیۆیێ سەح دکەت دا بزانیت ل سەر چیە…');
+      job.context = await understand(job, ctx, job.title);
+      if (job.context) ctx.log('📝 ' + (job.about?.topic || 'ناڤەڕۆک هاتە زانین'));
+    }
+    ctx.context = job.context || '';
+    let dur = job.duration || cb.getDuration?.() || 0;
+    if (!dur) {
+      // length unknown: go part by part; switch to the fast way as soon as the player tells us the length
+      let s = 0, empty = 0;
+      while (!fatal && s < 6 * 3600 && empty < 4) {
+        dur = cb.getDuration?.() || 0;
+        if (dur) break;
+        const e = s === 0 ? CONF.firstWindow : s + CONF.windowSec;
+        if (!covered(job.doneRanges, s, e)) {
+          try { const n = await doWindow(s, e); empty = n ? 0 : empty + 1; }
+          catch (err) { if (isFatal(err)) fatal = err; else if (err.status === 400) break; else empty++; }
+        }
+        s = e;
+      }
+      if (dur) job.duration = dur;
+    }
+    if (dur && !fatal) {
+      job.duration = dur;
+      wins = windowsFor(dur); total = wins.length; prog();
+      let failed = await runWindows(wins);
+      // parts that failed → try again once, cut in two halves (smaller = easier for a busy server)
+      if (failed.length && !fatal) {
+        ctx.log(`↻ ${failed.length} بەش دووبارە دهێنە کرن…`);
+        const halves = failed.flatMap(({ w: [a, b] }) => { const m = (a + b) / 2; return [[a, m], [m, b]]; });
+        failed = await runWindows(halves);
+      }
+      job.failed = failed.map(({ w, e }) => ({ start: w[0], end: w[1], error: e.message, kind: e.kind }));
+    }
+    // v6: final critic pass over the WHOLE video — look for remaining silent holes and fill them
+    if (dur && !fatal && !ctrl.signal.aborted) {
+      try {
+        const old = CONF.gapMin, oldMax = CONF.gapMax, oldB = CONF.gapBudget, oldN = CONF.maxGapChecks;
+        Object.assign(CONF, { gapMin: CONF.finalGapMin, gapMax: 90, gapBudget: 150, maxGapChecks: 4 });
+        const holes = gapsIn(job.subs, 0, dur); Object.assign(CONF, { gapMin: old, gapMax: oldMax, gapBudget: oldB, maxGapChecks: oldN });
+        for (const [ga, gb] of holes) {
+          ctx.log(`🧐 پشکنینا دوماهیێ: ${fmtT(ga)} – ${fmtT(gb)} هێشتا بێ ژێرنڤیسە…`);
+          try { const g = await listenClip(job.id, Math.max(0, ga - 1), gb + 1, ctx, true); if (g.segments.length) { job.subs = dedupe(job.subs.concat(g.segments.filter(x => x.ku))); proofQ.push(...g.segments); cb.onPartial?.(); } }
+          catch (e) { if (['abort', 'key', 'ytdaily', 'daily'].includes(e.kind)) { fatal = e; break; } }
+        }
+      } catch { /* ignore */ }
+    }
+    try { await flushProof(true); } catch { /* ignore */ }
+    if (dur && job.subs.length) {
+      const sp = []; let last = 0; for (const x of job.subs) { if (x.start - last > 20) sp.push([last, x.start]); last = Math.max(last, x.end); }
+      if (dur - last > 20) sp.push([last, dur]);
+      job.review = { lines: job.subs.length, holes: sp.map(([x, y]) => [Math.round(x), Math.round(y)]), at: Date.now() };
+      ctx.log(`📋 ڕەخنەیا دوماهیێ: ${job.subs.length} هێل، ${sp.length ? sp.length + ' جهێن درێژ بێ ئاخفتن (دبیت موزیک یان بێدەنگی بن): ' + sp.slice(0, 5).map(([x, y]) => fmtT(x) + '–' + fmtT(y)).join('، ') : 'چ بۆشایی نینە ✓'}`);
+    }
+    if (fatal && fatal.kind !== 'abort') job.failed.push({ start: -1, error: fatal.message, kind: fatal.kind });
+    job.done = !fatal && !job.failed.length && !!dur;
+    cb.onSave?.(job);
+    ctx.log('');
+    if (fatal && fatal.kind === 'abort') return job;
+    if (fatal && !job.subs.length) throw fatal;
+    if (!job.subs.length && !fatal) throw new Error(job.failed[0]?.error || 'چ ئاخفتن د ڤی ڤیدیۆیێ دا نەهاتە دیتن (یان ڤیدیۆ Public نینە)');
+    return job;
+  }
+  function stop(job) { try { job?._ctrl?.abort(); } catch { /* ignore */ } }
+
+  function toSrt(subs, field = 'ku') {
+    const ts = t => { const ms_ = Math.round(t * 1000), p = (n, l = 2) => String(n).padStart(l, '0');
+      return `${p(Math.floor(ms_ / 3600000))}:${p(Math.floor(ms_ / 60000) % 60)}:${p(Math.floor(ms_ / 1000) % 60)},${p(ms_ % 1000, 3)}`; };
+    return subs.map((s, i) => `${i + 1}\n${ts(s.start)} --> ${ts(s.end)}\n${s[field]}\n`).join('\n');
+  }
+
+  return { setKeys, run, understand, stop, improveLine, testKeys, search, toSrt, fixKu, loadState, CONF, has, onModel: null, onState: null,
+    _t: { dedupe, gapsIn, parseT, salvageSegments, similar, windowsFor, covered } };
+})();
+
+/* Badini Subs — standalone app (no server). Keys are stored only on this device. */
+(() => {
+'use strict';
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) {
+    const str = JSON.stringify(v);
+    // storage full → remove the OLDEST saved video, one at a time, until it fits (never the one being watched)
+    for (let i = 0; i < 80; i++) {
+      try { localStorage.setItem(k, str); return true; }
+      catch { if (!dropOldestJob(k)) return false; }
+    }
+    return false;
+  },
+  del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
+};
+
+function dropOldestJob(keep) {
+  let keys; try { keys = Object.keys(localStorage).filter(x => x.startsWith('job:')); } catch { return false; }
+  const order = store.get('recent', []).map(r => 'job:' + r.id);
+  const victims = keys.filter(x => !order.includes(x)).concat(order.slice().reverse().filter(x => keys.includes(x)))
+    .filter(x => x !== keep && x !== 'job:' + (window.__curId || ''));
+  if (!victims.length) return false;
+  const id = victims[0].slice(4);
+  ['job:', 'pos:', 'delay:'].forEach(pfx => { try { localStorage.removeItem(pfx + id); } catch { /* ignore */ } });
+  return true;
+}
+
+// ---------- settings ----------
+const DEFAULTS = {
+  font: 'Vazirmatn', size: 28, color: '#ffffff', bg: '#04142f', bgop: 55, outline: 2, pos: 8,
+  bold: true, dual: false, speaker: false, wake: true, motion: true, anim: 'classic', verify: '0',
+  kGemini: '', kClaude: '', kOpenai: '', kYoutube: '', review: '', gModel: 'gemini-3.8-flash',
+};
+let S = { ...DEFAULTS, ...store.get('settings', {}) };
+if (!S.gModel || S.gModel === 'gemini-3.7-flash' || S.gModel === 'gemini-flash-latest') S.gModel = DEFAULTS.gModel; // old names → real model
+Engine.loadState(store.get('mstate', {}));            // models that hit today's limit are skipped until tomorrow
+Engine.onState = st => store.set('mstate', st);
+Engine.onModel = m => { S.gModel = m; store.set('settings', S); const el = document.querySelector('#s_gModel'); if (el) el.value = m; };
+
+const hexToRgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`; };
+function applySettings() {
+  const r = document.documentElement.style;
+  r.setProperty('--sub-font', `'${S.font}'`); r.setProperty('--sub-size', S.size + 'px');
+  r.setProperty('--sub-color', S.color); r.setProperty('--sub-bg', hexToRgba(S.bg, S.bgop / 100));
+  r.setProperty('--sub-outline', S.outline + 'px'); r.setProperty('--sub-pos', S.pos + '%');
+  r.setProperty('--sub-weight', S.bold ? 700 : 400);
+  document.body.classList.toggle('no-motion', !S.motion);
+  $('#s_size_v').textContent = S.size + 'px'; $('#s_bgop_v').textContent = S.bgop + '%';
+  $('#s_outline_v').textContent = S.outline + 'px'; $('#s_pos_v').textContent = S.pos + '%';
+  $$('.sub-orig').forEach(el => el.style.display = S.dual ? '' : 'none');
+  $$('.sub-ku').forEach(el => el.dataset.anim = S.anim);
+  $('#toggleOrig').classList.toggle('on', S.dual);
+  Engine.CONF.verifyRounds = Math.max(0, Math.min(2, +S.verify >= 0 ? +S.verify : 0));
+  Engine.setKeys({ gemini: S.kGemini, claude: S.kClaude, openai: S.kOpenai, youtube: S.kYoutube, review: S.review, gModel: S.gModel });
+  renderEngines();
+}
+function saveSettings() { store.set('settings', S); applySettings(); }
+
+const FIELDS = ['font', 'size', 'color', 'bg', 'bgop', 'outline', 'pos', 'bold', 'dual', 'speaker', 'wake', 'motion', 'anim',
+  'kGemini', 'kClaude', 'kOpenai', 'kYoutube', 'review', 'gModel', 'verify'];
+function fillSettings() { for (const k of FIELDS) { const el = $('#s_' + k); if (el.type === 'checkbox') el.checked = !!S[k]; else el.value = S[k]; } }
+function bindSettings() {
+  for (const k of FIELDS) {
+    const el = $('#s_' + k);
+    el.addEventListener('input', () => {
+      S[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value.trim();
+      saveSettings(); if (k === 'speaker' || k === 'anim') renderCurrent(true); if (k === 'anim') previewAnim();
+    });
+  }
+  fillSettings();
+  const colors = ['#ffffff', '#ffe066', '#7fd4ff', '#5df2c0', '#ffb3c7', '#000000'];
+  $('#colorSwatches').innerHTML = colors.map(c => `<button style="background:${c}" data-c="${c}" aria-label="${c}"></button>`).join('');
+  $('#colorSwatches').onclick = e => { const c = e.target.dataset.c; if (c) { S.color = c; $('#s_color').value = c; saveSettings(); } };
+  $('#resetStyle').onclick = () => {
+    for (const k of ['font', 'size', 'color', 'bg', 'bgop', 'outline', 'pos', 'bold', 'dual', 'speaker', 'anim']) S[k] = DEFAULTS[k];
+    saveSettings(); fillSettings();
+  };
+  $('#clearLocal').onclick = () => {
+    if (!confirm('هەمی ڤیدیۆیێن پاشەکەفتکری دێ هێنە ژێبرن. باشە؟')) return;
+    Object.keys(localStorage).filter(k => /^(job|pos|delay):/.test(k) || k === 'recent' || k === 'mstate').forEach(store.del);
+    Engine.loadState({});
+    renderRecent(); toast('مێژوو هاتە پاقژکرن');
+  };
+  $('#testKeys').onclick = async () => {
+    toast('🔌 تاقیکرن…');
+    const r = await Engine.testKeys();
+    const names = { gemini: 'Gemini', claude: 'Claude', openai: 'ChatGPT', youtube: 'YouTube' };
+    const model = r.model; delete r.model;
+    const parts = Object.entries(r).map(([k, v]) => `${names[k]}: ${v === true ? '✓' + (k === 'gemini' && model ? ' (' + model + ')' : '') : '✗ ' + friendlyError(v)}`);
+    toast(parts.join('  ·  ') || 'چ کلیل نینن', Object.values(r).some(v => v !== true));
+  };
+}
+function renderEngines() {
+  const list = [['Gemini', S.kGemini], ['Claude', S.kClaude], ['ChatGPT', S.kOpenai]];
+  $('#engines').innerHTML = list.map(([n, k]) => `<span class="${k ? 'on' : ''}">${n}</span>`).join('');
+  $('#searchForm').classList.toggle('hidden', !S.kYoutube);
+  $('.hint').classList.toggle('hidden', !S.kYoutube);
+}
+
+// ---------- first run ----------
+function setup() {
+  if (S.kGemini) return;
+  const dlg = $('#setupDlg'); dlg.showModal();
+  $('#setupPaste').onclick = async () => { try { $('#setupKey').value = (await navigator.clipboard.readText()).trim(); } catch { toast('ب دەستی پەیست بکە'); } };
+  dlg.addEventListener('close', () => {
+    const k = $('#setupKey').value.trim();
+    if (k.length < 20) { toast('کلیل نە دورستە، دووبارە هەول بدە', true); setTimeout(() => dlg.showModal(), 600); return; }
+    S.kGemini = k; saveSettings(); fillSettings(); toast('✓ کلیل هاتە پاشەکەفتکرن. لینکەکێ دانە!');
+  });
+}
+
+// ---------- ui helpers ----------
+let toastTimer;
+function toast(msg, err = false) {
+  const t = $('#toast'); t.textContent = msg; t.classList.toggle('err', err); t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), err ? 6000 : 3200);
+}
+function go(view) {
+  $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + view));
+  $$('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+  if (view === 'history') renderHistory();
+  if (view === 'settings') previewAnim();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+$$('.tabbar button').forEach(b => b.onclick = () => go(b.dataset.view));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = t => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = t % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0'); };
+function videoIdFrom(s) {
+  s = String(s || '').trim();
+  if (/^[\w-]{11}$/.test(s)) return s;
+  const m = s.match(/(?:v=|youtu\.be\/|embed\/|shorts\/|live\/)([\w-]{11})/);
+  return m ? m[1] : null;
+}
+const card = (v, extra = '') => `<div class="card glass" data-id="${esc(v.id)}">
+  <img loading="lazy" src="${esc(v.thumb || `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`)}" alt="">
+  <div class="meta"><b>${esc(v.title || v.id)}</b><small>${esc(v.channel || '')}</small>${extra}</div></div>`;
+const bindCards = el => { el.onclick = e => { const c = e.target.closest('.card'); if (c) openVideo(c.dataset.id); }; };
+
+// ---------- home ----------
+$('#linkForm').onsubmit = e => {
+  e.preventDefault();
+  const id = videoIdFrom($('#linkInput').value);
+  if (!id) return toast('ئەڤە لینکێ یوتیوبێ نینە', true);
+  $('#linkInput').value = ''; openVideo(id);
+};
+$('#pasteBtn').onclick = async () => {
+  try { $('#linkInput').value = await navigator.clipboard.readText(); $('#linkForm').requestSubmit(); }
+  catch { toast('لینکی ب دەستی پەیست بکە'); }
+};
+let nextPage = '', lastQuery = '';
+async function doSearch(q, page = '') {
+  try {
+    const r = await Engine.search(q, page);
+    const html = r.items.map(v => card(v)).join('');
+    $('#searchResults').innerHTML = page ? $('#searchResults').innerHTML + html : html;
+    nextPage = r.next; $('#moreResults').classList.toggle('hidden', !nextPage);
+  } catch (e) { toast(e.message, true); }
+}
+$('#searchForm').onsubmit = e => {
+  e.preventDefault(); lastQuery = $('#searchInput').value.trim();
+  if (lastQuery) { const id = videoIdFrom(lastQuery); id ? openVideo(id) : doSearch(lastQuery); }
+};
+$('#moreResults').onclick = () => doSearch(lastQuery, nextPage);
+bindCards($('#searchResults'));
+
+function addRecent(v) {
+  const list = store.get('recent', []).filter(x => x.id !== v.id);
+  list.unshift({ id: v.id, title: v.title, at: Date.now() });
+  store.set('recent', list.slice(0, 60));
+}
+function badgeFor(id) {
+  const j = store.get('job:' + id);
+  if (!j) return '';
+  return j.done ? '<span class="badge">✓ ئامادەیە</span>' : `<span class="badge">${j.subs?.length || 0} هێل…</span>`;
+}
+function renderRecent() {
+  const list = store.get('recent', []);
+  $('#recent').innerHTML = list.length ? list.slice(0, 12).map(v => card(v, badgeFor(v.id))).join('')
+    : '<p class="empty">هێشتا چ ڤیدیۆ نینن. لینکەکێ دانە و دەستپێبکە ✨</p>';
+}
+bindCards($('#recent'));
+function renderHistory() {
+  const list = store.get('recent', []);
+  $('#historyList').innerHTML = list.length ? list.map(v => card(v, badgeFor(v.id))).join('') : '<p class="empty">مێژوو ڤالایە</p>';
+}
+bindCards($('#historyList'));
+
+// ---------- player ----------
+let player = null, playerReady = false, ytApiReady = false, pendingId = null, playerFailed = false;
+const webOrigin = /^https?:/.test(location.origin) ? location.origin : '';
+let current = { id: null, subs: [], title: '', running: false };
+let delay = 0, lastIdx = -1, follow = true;
+const runningJobs = new Map(); // id → job (keeps running even if you open another video)
+
+window.onYouTubeIframeAPIReady = () => { ytApiReady = true; if (pendingId) createPlayer(pendingId); };
+function createPlayer(id) {
+  if (!ytApiReady) { pendingId = id; return; }
+  const start = Math.floor(store.get('pos:' + id, 0));
+  if (player) {               // v5: new player for every video (the old one often gave length 0 → slow + missing parts)
+    try { player.destroy(); } catch { /* ignore */ }
+    player = null; playerReady = false;
+    if (!document.getElementById('ytPlayer')) { const d = document.createElement('div'); d.id = 'ytPlayer'; $('#stage').prepend(d); }
+  }
+  pendingId = null;
+  player = new YT.Player('ytPlayer', {
+    videoId: id,
+    host: 'https://www.youtube-nocookie.com',
+    playerVars: { playsinline: 1, rel: 0, modestbranding: 1, fs: 0, cc_load_policy: 0, iv_load_policy: 3, start,
+      ...(webOrigin ? { origin: webOrigin, widget_referrer: webOrigin } : {}) },
+    events: {
+      onReady: () => { playerReady = true; clk.v = -1; },
+      onStateChange: e => keepAwake(e.data === YT.PlayerState.PLAYING),
+      onError: () => { playerFailed = true; toast('ئەڤ ڤیدیۆیە ناهێتە لێدان ل ناڤ ئەپێ (خودانێ وێ ڕێ نادەت)، بەلێ ژێرنڤیس هەر دێ هێتە چێکرن', true); },
+    },
+  });
+}
+// Length + title from the YouTube player (no server needed)
+async function videoMeta(id) {
+  for (let i = 0; i < 40 && !playerFailed; i++) { // up to ~10 s (stop early if the player failed)
+    if (playerReady && player.getVideoData?.().video_id === id) {
+      const d = player.getDuration?.() || 0, t = player.getVideoData().title || '';
+      if (d > 0) return { duration: Math.ceil(d), title: t };
+    }
+    await new Promise(r => setTimeout(r, 250));
+  }
+  return { duration: 0, title: (playerReady && player.getVideoData?.().title) || '' };
+}
+
+async function openVideo(id) {
+  if (!S.kGemini) { setup(); return; }
+  // v5: only ONE video is translated at a time — the old one stops (its finished parts are saved and it continues when reopened)
+  for (const [oid, j] of runningJobs) if (oid !== id) { Engine.stop(j); runningJobs.delete(oid); }
+  window.__curId = id;
+  go('player');
+  current = { id, subs: [], title: '' }; playerFailed = false;
+  lastIdx = -1; delay = store.get('delay:' + id, 0); showDelay();
+  $('#trList').innerHTML = ''; $('#subKu').textContent = ''; $('#subOrig').textContent = '';
+  $('#videoTitle').textContent = '…'; setStatus(0, 'ئامادەکرن…', ''); setLog(''); stopClock(); $('#clock').textContent = '';
+  createPlayer(id);
+  try { history.replaceState(null, '', '?v=' + id); } catch { /* sandbox */ }
+
+  // Already running in the background?
+  if (runningJobs.has(id)) { const j = runningJobs.get(id); current.subs = j.subs; current.title = j.title; $('#videoTitle').textContent = j.title || id; renderTranscript(); return; }
+
+  const saved = store.get('job:' + id);
+  if (saved) {
+    current.subs = saved.subs || []; current.title = saved.title; $('#videoTitle').textContent = saved.title || id; renderTranscript();
+    if (saved.done) { setStatus(100, 'تەمام بوو ✓', 'done'); addRecent({ id, title: saved.title }); return; }
+  }
+  startJob(id, saved);
+}
+
+async function startJob(id, saved = null) {
+  setLog('🔎 زانیاریێن ڤیدیۆیێ دهێنە وەرگرتن…'); startClock();
+  const meta = await videoMeta(id);
+  setLog('🚀 دەستپێکرن — داخواز بۆ Gemini دچیت…');
+  const job = saved && !saved.done ? { ...saved, failed: [] } : { id, title: meta.title, duration: meta.duration, subs: [], doneRanges: [] };
+  if (!job.duration) job.duration = meta.duration;
+  if (!job.title) job.title = meta.title;
+  addRecent({ id, title: job.title }); renderRecent();
+  if (current.id === id) $('#videoTitle').textContent = job.title || id;
+  runningJobs.set(id, job); startClock();
+  let first = !job.subs.length;
+  const mine = () => current.id === id && playerReady && player?.getVideoData?.().video_id === id;
+  try {
+    await Engine.run(job, {
+      getPlayhead: () => (mine() ? player.getCurrentTime() : 0),
+      getDuration: () => (mine() ? Math.ceil(player.getDuration() || 0) : 0),
+      onProgress: (p, t) => { if (current.id === id) setStatus(p, t, ''); },
+      onLog: t => { if (current.id === id) setLog(t); },
+      onPartial: () => {
+        if (current.id !== id) return;
+        current.subs = job.subs; renderTranscript();
+        if (first) { first = false; toast('ژێرنڤیس ئامادە بوو، دەستپێبکە ب تەماشەکرنێ ▶'); }
+      },
+      onSave: j => store.set('job:' + id, { id, title: j.title, duration: j.duration,
+        subs: j.subs.map(({ start, end, speaker, text, ku, engine }) => ({ start: +start.toFixed(2), end: +end.toFixed(2), speaker, text, ku, engine })),
+        doneRanges: j.doneRanges, language: j.language, context: j.context, about: j.about, review: j.review, done: !!j.done }),
+    });
+    if (current.id === id) {
+      current.subs = job.subs; renderTranscript();
+      const stopErr = job.failed.find(f => f.start < 0), parts = job.failed.filter(f => f.start >= 0);
+      if (stopErr) { setStatus(Math.round((job.doneRanges.length / Math.max(1, Engine._t.windowsFor(job.duration || 1).length)) * 100), 'ڕاوەستیا — ' + (parts.length ? parts.length + ' بەش مان' : 'بەشێن مایی'), 'error'); setLog(friendlyError(stopErr.error)); toast(friendlyError(stopErr.error), true); }
+      else if (parts.length) { setStatus(100, `تەمام بوو — ${parts.length} بەش نەهاتنە کرن (↻ بدە بۆ دووبارەکرنێ)`, 'done'); toast(friendlyError(parts[0].error), true); }
+      else if (job.subs.length) setStatus(100, 'تەمام بوو ✓', 'done');
+    }
+  } catch (e) {
+    if (current.id === id) { setStatus(0, 'خەلەتی', 'error'); setLog(friendlyError(e.message) + '\n\n— ' + String(e.message).slice(0, 220)); }
+    toast(friendlyError(e.message), true);
+  } finally { if (runningJobs.get(id) === job) runningJobs.delete(id); renderRecent(); if (current.id === id) stopClock(); }
+}
+function friendlyError(m) {
+  m = String(m || '');
+  if (/API key|API_KEY|PERMISSION_DENIED|\b401\b|\b403\b/i.test(m)) return '🔑 کلیلا Gemini کار ناکەت — ل ڕێکخستنێ کلیلێ دووبارە کۆپی و پەیست بکە. (' + m.slice(0, 120) + ')';
+  if (/youtube/i.test(m) && /(hour|duration|per[ _-]?day|daily|limit|quota)/i.test(m)) return '📅 سنوورێ Google: کلیلا بەلاش ڕۆژانە تنێ 8 دەمژمێر ڤیدیۆیا یوتیوبێ وەردگریت. ئەو بەشێن هاتینە کرن پاشەکەفتینە — سوبە ↻ بدە، دێ ژ وێرێ بەردەوام بیت.';
+  if (/per[ _-]?day|PerDay|daily/i.test(m)) return '📅 سنوورێ بەلاش یێ ئەڤڕۆ ب دووماهی هات. ئەو بەشێن هاتینە کرن پاشەکەفتینە — سوبە ↻ بدە، دێ ژ وێرێ بەردەوام بیت.';
+  if (/overload|UNAVAILABLE|\b50[0-4]\b|busy/i.test(m)) return '🔄 سێرڤەرێن Google نوکە گەلەک مژوولن. ئەو بەشێن هاتینە کرن پاشەکەفتینە — پشتی چەند خولەکان ↻ بدە.';
+  if (/limit:\s*0\b/i.test(m)) return '🆓 ڤێ کلیلێ چ مۆدێلەکا Gemini یا بەلاش نینە بۆ ڤی کاری. ل AI Studio بنێڕە (Rate limit) یان Billing گرێدە.';
+  if (/429|quota|RESOURCE_EXHAUSTED/i.test(m)) return '⏳ سنوورێ خولەکێ یێ بەلاش. ئەپ ب خۆ چاڤەڕێ دکەت و دووبارە هەول ددەت؛ ئەگەر ڕاوەستیا، پشتی 1-2 خولەکان ↻ بدە.';
+  if (/not found|not supported|404/i.test(m)) return '🤖 مۆدێلا Gemini نەهاتە دیتن. ل ڕێکخستنێ ل «مۆدێلا Gemini» بنڤیسە: gemini-3.8-flash';
+  if (/private|unavailable|cannot be accessed|INVALID_ARGUMENT.*(video|file)/i.test(m)) return '🔒 Gemini نەشیا ڤی ڤیدیۆیی ڤەکەت. ڤیدیۆ دڤێت Public بیت (نە Private، نە Members-only، نە Live).';
+  if (/timeout/i.test(m)) return '🐢 Gemini گەلەک درەنگ بەرسڤ دا. ↻ بدە بۆ بەردەوامکرنێ ژ وی جهی یێ ڕاوەستیای.';
+  if (/Failed to fetch|NetworkError|Load failed/i.test(m)) return '📶 ئینتەرنێت نینە یان گرێدان قوت بوو.';
+  return m;
+}
+let clockT = null, clockStart = 0;
+function startClock() { clockStart = Date.now(); clearInterval(clockT); clockT = setInterval(() => { $('#clock').textContent = '⏱ ' + fmt((Date.now() - clockStart) / 1000); }, 1000); }
+function stopClock() { clearInterval(clockT); }
+function setLog(t) { $('#logText').textContent = t; }
+function setStatus(p, text, cls) {
+  $('#ringBar').style.strokeDashoffset = 100 - p; $('#ringText').textContent = p + '%';
+  $('#stageText').textContent = text; $('#jobStatus').className = 'job-status ' + cls;
+}
+
+// ---------- subtitle sync ----------
+function findIdx(t) {
+  const a = current.subs; let lo = 0, hi = a.length - 1, ans = -1;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (a[mid].start <= t) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
+  return ans >= 0 && t <= a[ans].end ? ans : -1;
+}
+// v5: smooth clock — YouTube reports the time only a few times per second; between reports we count ourselves
+const clk = { v: -1, at: 0 };
+function smoothTime() {
+  const v = player.getCurrentTime(), n = performance.now();
+  if (v !== clk.v) { clk.v = v; clk.at = n; return v; }
+  if (player.getPlayerState?.() === 1) return v + Math.min(1, (n - clk.at) / 1000 * (player.getPlaybackRate?.() || 1));
+  return v;
+}
+// word-by-word styles: each word lights up at about the moment it is spoken
+const WORD_ANIMS = ['karaoke', 'words'];
+let curWords = null;
+function wordSpans(text) {
+  const words = String(text).split(/\s+/).filter(Boolean);
+  const wts = words.map(w => w.length + 2), tot = wts.reduce((a, b) => a + b, 0) || 1;
+  let acc = 0; const th = wts.map(w => { const t = acc / tot; acc += w; return t; });
+  return { html: words.map(w => `<span class="w">${esc(w)}</span>`).join(' '), th };
+}
+function lightWords(el, th, p) {
+  const spans = el.querySelectorAll('.w');
+  th.forEach((t, i) => { const on = p >= t; if (spans[i] && spans[i].classList.contains('on') !== on) spans[i].classList.toggle('on', on); });
+}
+function renderCurrent(force = false) {
+  if (!playerReady || !player?.getCurrentTime) return;
+  const t = smoothTime() - delay;
+  const idx = findIdx(t);
+  if (curWords && idx === lastIdx && !force) {
+    const s = current.subs[idx];
+    if (s) lightWords($('#subKu'), curWords.th, (t - s.start) / Math.max(0.6, (s.end - s.start) * 0.9));
+    return;
+  }
+  if (idx === lastIdx && !force) return;
+  lastIdx = idx;
+  const s = current.subs[idx], ku = $('#subKu');
+  ku.dataset.anim = S.anim; curWords = null;
+  if (s) {
+    const spk = S.speaker && s.speaker ? `<span class="spk">${esc(s.speaker)}:</span>` : '';
+    if (WORD_ANIMS.includes(S.anim)) { curWords = wordSpans(s.ku); ku.innerHTML = spk + curWords.html; lightWords(ku, curWords.th, (t - s.start) / Math.max(0.6, (s.end - s.start) * 0.9)); }
+    else ku.innerHTML = spk + esc(s.ku);
+    ku.classList.remove('pop'); void ku.offsetWidth; ku.classList.add('pop');
+    $('#subOrig').textContent = s.text;
+  } else { ku.textContent = ''; $('#subOrig').textContent = ''; }
+  $$('#trList li.now').forEach(li => li.classList.remove('now'));
+  const li = s && $(`#trList li[data-i="${idx}"]`);
+  if (li) { li.classList.add('now'); if (follow && !$('#trSearch').value) li.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+}
+let lastSave = 0;
+(function loop() {
+  renderCurrent();
+  if (playerReady && current.id && Date.now() - lastSave > 5000 && player.getPlayerState?.() === 1) { lastSave = Date.now(); store.set('pos:' + current.id, player.getCurrentTime()); }
+  requestAnimationFrame(loop);
+})();
+
+// ---------- transcript ----------
+function renderTranscript() {
+  const q = $('#trSearch').value.trim().toLowerCase();
+  $('#trList').innerHTML = current.subs.map((s, i) => (q && !(s.ku + ' ' + s.text).toLowerCase().includes(q)) ? '' :
+    `<li data-i="${i}"><time>${fmt(s.start)}</time>
+      <div><span class="ku">${esc(s.ku)}</span>${s.engine ? `<span class="eng">${esc(s.engine)}</span>` : ''}<span class="or">${esc(s.text)}</span></div>
+      <button class="edit" data-edit="${i}" title="دەستکاری">✏️</button></li>`).join('') || '<li class="empty">…</li>';
+  lastIdx = -2;
+}
+$('#trSearch').oninput = renderTranscript;
+$('#followToggle').onchange = e => follow = e.target.checked;
+$('#trList').onclick = e => {
+  const ed = e.target.closest('[data-edit]'); if (ed) return openEdit(+ed.dataset.edit);
+  const li = e.target.closest('li[data-i]');
+  if (li && playerReady) { player.seekTo(current.subs[+li.dataset.i].start + delay, true); player.playVideo(); }
+};
+function saveCurrent() {
+  const j = store.get('job:' + current.id); if (j) { j.subs = current.subs; store.set('job:' + current.id, j); }
+}
+
+// ---------- edit a line ----------
+let editIdx = -1;
+function openEdit(i) {
+  if (runningJobs.has(current.id)) return toast('چاڤەڕێ بکە هەتا وەرگێڕان تەمام دبیت');
+  editIdx = i; const s = current.subs[i];
+  $('#editOrig').textContent = s.text; $('#editText').value = s.ku; $('#editNote').value = '';
+  $('#editDlg').showModal();
+}
+$('#editDlg').addEventListener('close', async () => {
+  const action = $('#editDlg').returnValue, s = current.subs[editIdx];
+  if (!s || !action || action === 'cancel') return;
+  try {
+    if (action === 'save') { s.ku = $('#editText').value.trim(); s.engine = 'user'; }
+    else { toast('✨ AI کار دکەت…'); const r = await Engine.improveLine(s.text, s.ku, $('#editNote').value, action); s.ku = r.text; s.engine = r.engine; }
+    saveCurrent(); renderTranscript(); renderCurrent(true); toast('✓ هاتە گوهۆڕین');
+  } catch (e) { toast(friendlyError(e.message), true); }
+});
+
+// ---------- toolbar ----------
+function showDelay() { $('#delayVal').textContent = (delay > 0 ? '+' : '') + delay.toFixed(1) + 's'; }
+const shift = d => { delay = +(delay + d).toFixed(1); store.set('delay:' + current.id, delay); showDelay(); renderCurrent(true); };
+$('#delayMinus').onclick = () => shift(-0.5);
+$('#delayPlus').onclick = () => shift(0.5);
+$('#speedSel').onchange = e => playerReady && player.setPlaybackRate(+e.target.value);
+$('#toggleOrig').onclick = () => { S.dual = !S.dual; $('#s_dual').checked = S.dual; saveSettings(); };
+$('#dlSrt').onclick = e => {
+  e.preventDefault(); if (!current.subs.length) return toast('هێشتا ژێرنڤیس نینە');
+  const blob = new Blob(['﻿' + Engine.toSrt(current.subs)], { type: 'application/x-subrip' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${current.id}-badini.srt`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+};
+$('#shareBtn').onclick = async () => {
+  const url = 'https://youtu.be/' + current.id;
+  try { if (navigator.share) await navigator.share({ title: current.title || 'Badini Subs', url }); else { await navigator.clipboard.writeText(url); toast('لینک هاتە کۆپیکرن'); } } catch { /* cancelled */ }
+};
+$('#redoBtn').onclick = () => {
+  if (!current.id || runningJobs.has(current.id)) return;
+  const j = store.get('job:' + current.id);
+  if (j && !j.done) { setStatus(0, 'بەردەوامکرن…', ''); startJob(current.id, j); return; } // only the missing parts
+  if (!confirm('هەمی ڤیدیۆیێ دووبارە وەرگێڕە؟')) return;
+  store.del('job:' + current.id); current.subs = []; renderTranscript(); startJob(current.id);
+};
+// v5 full screen: real full screen where the phone allows it; on iPhone the video fills the whole screen
+// itself (and turns sideways when the phone is held upright) — subtitles stay on top.
+let pfs = false, pfsRot = true;
+function layoutPfs() {
+  const st = $('#stage');
+  st.classList.toggle('pfs', pfs); document.body.classList.toggle('pfs-on', pfs);
+  if (!pfs) { st.style.width = st.style.height = st.style.transform = ''; st.classList.remove('rot'); return; }
+  const W = innerWidth, H = innerHeight, rot = pfsRot && H > W;
+  st.classList.toggle('rot', rot);
+  if (rot) { st.style.width = H + 'px'; st.style.height = W + 'px'; st.style.transform = `translateX(${W}px) rotate(90deg)`; }
+  else { st.style.width = W + 'px'; st.style.height = H + 'px'; st.style.transform = 'none'; }
+}
+const nativeFs = () => document.fullscreenElement || document.webkitFullscreenElement;
+async function enterFs() {
+  const st = $('#stage'), req = st.requestFullscreen || st.webkitRequestFullscreen;
+  if (req && (document.fullscreenEnabled || document.webkitFullscreenEnabled)) {
+    try { await req.call(st); await screen.orientation?.lock?.('landscape').catch(() => {}); return; } catch { /* use ours */ }
+  }
+  pfs = true; layoutPfs(); window.scrollTo(0, 0);
+}
+function exitFs() {
+  if (nativeFs()) { try { (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch { /* ignore */ } }
+  pfs = false; layoutPfs();
+}
+$('#fsBtn').onclick = () => (pfs || nativeFs()) ? exitFs() : enterFs();
+$('#fsExit').onclick = exitFs;
+$('#fsRot').onclick = () => { pfsRot = !pfsRot; layoutPfs(); };
+addEventListener('resize', layoutPfs);
+addEventListener('orientationchange', () => setTimeout(layoutPfs, 300));
+document.addEventListener('keydown', e => {
+  if (!playerReady || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  if (e.code === 'Space') { e.preventDefault(); player.getPlayerState() === 1 ? player.pauseVideo() : player.playVideo(); }
+  if (e.code === 'ArrowLeft') player.seekTo(player.getCurrentTime() + 5, true);
+  if (e.code === 'ArrowRight') player.seekTo(player.getCurrentTime() - 5, true);
+  if (e.key === 'f') $('#fsBtn').click();
+  if (e.key === 'Escape' && pfs) exitFs();
+});
+
+// ---------- live preview of the subtitle animation (settings) ----------
+let prevT = null;
+function previewAnim() {
+  clearInterval(prevT);
+  const el = $('#preview .sub-ku'); if (!el) return;
+  const text = 'تە چ ژ من دڤێت؟ ئەز ڤی زەلامی ناناسم';
+  const play = () => {
+    el.dataset.anim = S.anim;
+    if (WORD_ANIMS.includes(S.anim)) {
+      const w = wordSpans(text); el.innerHTML = w.html; const t0 = performance.now();
+      const step = () => { const p = (performance.now() - t0) / 2600; lightWords(el, w.th, p); if (p < 1.4 && el.isConnected) requestAnimationFrame(step); };
+      step();
+    } else { el.textContent = text; }
+    el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+  };
+  play(); prevT = setInterval(() => { if ($('#view-settings').classList.contains('active')) play(); else clearInterval(prevT); }, 3600);
+}
+
+// ---------- keep screen awake ----------
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && S.wake && 'wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.onrelease = () => wakeLock = null; }
+    if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch { /* not supported */ }
+}
+
+// ---------- motion-graphics particles ----------
+(function particles() {
+  const c = $('#particles'), ctx = c.getContext('2d'); let w, h, dots;
+  const resize = () => {
+    w = c.width = innerWidth * devicePixelRatio; h = c.height = innerHeight * devicePixelRatio;
+    dots = Array.from({ length: Math.min(70, Math.floor(innerWidth / 14)) }, () => ({ x: Math.random() * w, y: Math.random() * h,
+      r: (Math.random() * 1.8 + .4) * devicePixelRatio, vx: (Math.random() - .5) * .3, vy: -(Math.random() * .4 + .1), a: Math.random() * .6 + .2 }));
+  };
+  resize(); addEventListener('resize', resize);
+  (function draw() {
+    if (S.motion && !document.hidden) {
+      ctx.clearRect(0, 0, w, h);
+      for (const d of dots) {
+        d.x += d.vx; d.y += d.vy; if (d.y < -10) { d.y = h + 10; d.x = Math.random() * w; }
+        ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, 6.283); ctx.fillStyle = `rgba(127,212,255,${d.a})`;
+        ctx.shadowColor = '#7fd4ff'; ctx.shadowBlur = 8; ctx.fill();
+      }
+    }
+    requestAnimationFrame(draw);
+  })();
+})();
+
+// ---------- start ----------
+bindSettings(); applySettings(); renderRecent(); setup();
+const qs = new URLSearchParams(location.search);
+const sharedId = videoIdFrom(qs.get('v') || qs.get('url') || qs.get('text') || '');
+if (sharedId && S.kGemini) openVideo(sharedId);
+})();
+
+</script>
+</body>
+</html>
